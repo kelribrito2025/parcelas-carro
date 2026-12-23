@@ -62,11 +62,38 @@ dialog form{background:none;margin:0;padding:0}dialog label{display:block;margin
 .f{grid-template-columns:minmax(0,1fr)}
 li{grid-template-columns:34px minmax(0,1fr) auto;gap:2px 12px;--m:34px}.no{width:34px;height:34px;font-size:13px;grid-row:1/3;align-self:start;margin-top:3px}.oq{grid-column:2}.val{grid-column:3;justify-self:end;align-self:start}
 .tag{grid-column:2;grid-row:2;justify-self:start;margin-top:4px}li>.ac,li.largo>.ac{grid-column:3;grid-row:2;margin-top:4px}li.largo>.ac{grid-column:2/-1;grid-row:3;justify-content:flex-start;margin-top:8px}.gar{grid-template-columns:minmax(0,1fr)!important;gap:10px!important;padding:18px!important}.bar span{flex-basis:100%}.bar button{flex:1}}
+
+/* animações: só em quem mudou (li.novo) e na abertura da página (.entra) */
+button,.bt{transition:transform .12s,background-color .2s}button:active:not(:disabled),.bt:active{transform:scale(.95)}
+@keyframes sobe{from{opacity:0;transform:translateY(14px)}}
+@keyframes pop{0%{transform:scale(.3)}60%{transform:scale(1.2)}100%{transform:scale(1)}}
+@keyframes risca{from{stroke-dashoffset:1}}
+@keyframes onda{from{box-shadow:0 0 0 0 rgba(45,105,245,.55)}to{box-shadow:0 0 0 20px rgba(45,105,245,0)}}
+@keyframes desce{from{transform:scaleY(0)}}
+@keyframes brilha{from{background:var(--soft)}}
+@keyframes some{to{opacity:0}}
+.no path,.feito path{stroke-dasharray:1}
+.entra .hero,.entra .kpis,.entra .gar,.entra li{animation:sobe .5s cubic-bezier(.2,.7,.2,1) backwards}
+.entra .kpis{animation-delay:.1s}.entra .gar{animation-delay:.18s}.entra li{animation-delay:calc(.2s + min(var(--i),10)*.05s)}
+.entra .dots i{animation:pop .4s backwards;animation-delay:calc(.15s + var(--i)*.03s)}
+li.novo{animation:brilha 1.6s!important;border-radius:16px}
+li.novo .no{animation:pop .55s cubic-bezier(.2,.7,.2,1),onda .9s .25s}
+li.novo .no path{animation:risca .45s .3s backwards}
+li.novo.pg::before{transform-origin:top;animation:desce .6s .45s backwards}
+li.novo .tag{animation:pop .45s .15s backwards}.dots i.novo{animation:pop .6s .3s backwards!important}
+li.pd .no::after{content:'';position:absolute;inset:-2px;border-radius:50%;animation:onda 2.2s infinite}
+dialog[open]{animation:sobe .3s cubic-bezier(.2,.7,.2,1)}
+#prog{height:8px;border-radius:8px;background:var(--line);overflow:hidden;margin-top:18px}#prog i{display:block;height:100%;width:0;background:var(--blue);border-radius:8px;transition:width .2s}
+.feito{width:84px;height:84px;margin:20px auto 0;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;animation:pop .55s cubic-bezier(.2,.7,.2,1),onda 1s .3s}
+.feito path{animation:risca .5s .35s backwards}.feito~#cm{text-align:center}
+.conf{position:fixed;z-index:9;width:9px;height:14px;border-radius:2px;pointer-events:none}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 <main id="app"></main>
 <dialog id="dlg" aria-labelledby="ct"><form id="env" novalidate><h2 id="ct"></h2><div id="campos">
 <label for="cd">Data do pagamento</label><input type="date" id="cd">
 <label for="cf">Comprovante (foto ou PDF, até 10 MB)</label><input type="file" id="cf" accept="image/jpeg,image/png,image/webp,application/pdf"></div>
+<div id="prog" hidden><i></i></div><div class="feito" id="feito" hidden aria-hidden="true"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
 <p id="cm" role="status"></p><div class="ac"><button type="button" id="fechar">Cancelar</button><button class="go" id="enviar">Enviar</button></div></form></dialog>
 <script type="application/json" id="dados">__DADOS__</script>
 <script id="js">
@@ -95,8 +122,8 @@ function linha(k,valor,data,prox){
   const bt=(id,txt,go)=>`<button type="button" id="${id}-${k}" data-a="${id}" data-k="${k}" class="${go?'go':''}" aria-label="${txt}: ${nome}">${txt}</button>`;
   const ver=envios[k]&&!envios[k].recusado?`<a class="bt" href="/admin/comprovante/${k}" target="_blank" rel="noopener" aria-label="Ver comprovante: ${nome}">Ver comprovante</a>`:'';
   const acoes=dono?(pg?ver+(fixo(k)?'':bt('b','Desfazer')):pd?ver+bt('r','Recusar')+bt('b','Confirmar',1):bt('b','Marcar paga')):pg||pd?'':bt('c','Já paguei',prox||atras);
-  const no=pg?'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>':k==='e'?'E':k;
-  return `<li class="${pg?'pg':''} ${ver?'largo':''}"><span class="no ${tag[0]}" aria-hidden="true">${no}</span><div class="oq"><b>${nome}</b>${pg&&dono&&!fixo(k)?`<input type="date" id="d-${k}" data-dia="${k}" value="${esc(pg)}" aria-label="Data do pagamento: ${nome}">`:sub?`<small>${esc(sub)}</small>`:''}</div>
+  const no=pg?'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg>':k==='e'?'E':k;
+  return `<li style="--i:${k==='e'?0:k}" class="${pg?'pg':''} ${pd?'pd':''} ${ver?'largo':''} ${novos.has(String(k))?'novo':''}"><span class="no ${tag[0]}" aria-hidden="true">${no}</span><div class="oq"><b>${nome}</b>${pg&&dono&&!fixo(k)?`<input type="date" id="d-${k}" data-dia="${k}" value="${esc(pg)}" aria-label="Data do pagamento: ${nome}">`:sub?`<small>${esc(sub)}</small>`:''}</div>
   <span class="val">${rs(valor)}</span><span class="tag ${tag[0]}">${tag[1]}</span>${acoes?`<div class="ac">${acoes}</div>`:''}</li>`;
 }
 const DIAS=90, soma=(d,n)=>{const [a,m,x]=d.split('-').map(Number);return iso(new Date(a,m-1,x+n))};
@@ -111,11 +138,34 @@ function garantia(){
   ${!dono?'':s.entrega?`<div class="ac"><label>Data da entrega<input type="date" id="entrega" value="${esc(s.entrega)}"></label><button type="button" id="desentrega" data-a="desentrega">Desfazer entrega</button></div>`:
   `<div class="ac"><button type="button" class="go" id="entregue" data-a="entregue">Marcar carro como entregue</button></div>`}</div></section>`;
 }
-function draw(){
+const calmo=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let novos=new Set(), primeira=true, antes={};
+// números "correm" do valor anterior até o novo
+function correr(id,de,ate,fmt){
+  const el=$(id);if(!el||calmo||document.hidden||de===ate)return;
+  const t0=performance.now(), passo=t=>{
+    if(!el.isConnected)return;
+    const p=Math.min(1,Math.max(0,(t-t0)/900));el.textContent=fmt(Math.round(de+(ate-de)*(1-(1-p)**3)));
+    if(p<1)requestAnimationFrame(passo);
+  };requestAnimationFrame(passo);
+}
+function festa(){
+  if(calmo||document.hidden)return;
+  const cor=['#2d69f5','#8fb2ff','#16b364','#f4b857','#ff7a9a'];
+  for(let i=0;i<70;i++){
+    const c=document.createElement('i');c.className='conf';c.setAttribute('aria-hidden','true');
+    c.style.cssText=`background:${cor[i%5]};left:${50+(Math.random()-.5)*16}%;top:32%`;document.body.append(c);
+    const x=(Math.random()-.5)*Math.min(innerWidth,900), y=-80-Math.random()*220, g=Math.random()*900-450;
+    c.animate([{transform:'none',opacity:1},{transform:`translate(${x*.7}px,${y}px) rotate(${g/2}deg)`,opacity:1,offset:.35,easing:'ease-in'},
+      {transform:`translate(${x}px,${innerHeight*.7}px) rotate(${g}deg)`,opacity:0}],{duration:1700+Math.random()*900,easing:'ease-out'}).finished.finally(()=>c.remove());
+  }
+}
+function draw(mudaram=[]){
+  novos=new Set(mudaram.map(String));
   const foco=document.activeElement?.id, ns=Array.from({length:s.n},(_,i)=>i+1);
   const ok=ns.filter(i=>s.pagos[i]).length, falta=s.n-ok, prox=ns.find(i=>!s.pagos[i]&&!pend(i)), conf=['e',...ns].filter(pend).length, ent=!!s.pagos.e;
   const total=s.entrada+s.n*s.parcela, pago=(ent?s.entrada:0)+ok*s.parcela;
-  $('app').className='own';
+  $('app').className=primeira?'own entra':'own';
   $('app').innerHTML=`<header><h1>${s.carro?esc(s.carro):'Parcelas do carro'}</h1>
   <p>${s.nome?'Compradora: '+esc(s.nome)+'. ':''}Entrada de ${rs(s.entrada)} e ${s.n} parcelas de ${rs(s.parcela)}. Total ${rs(total)}.</p></header>
   ${dono?`<div class="aviso"><span>Link da compradora: <b>${esc(location.origin)}</b></span><button type="button" id="copiar" data-a="copiar">Copiar link</button></div>`:''}
@@ -125,15 +175,18 @@ function draw(){
   <label>Vencimento da 1ª parcela<input type="date" id="inicio" value="${esc(s.inicio)}"></label>
   <label>Carro (opcional)<input id="carro" maxlength="50" value="${esc(s.carro)}"></label>
   <label>Nome da compradora (opcional)<input id="nome" maxlength="50" value="${esc(s.nome)}"></label></div></form>`:''}
-  <section class="hero"><div>${falta?`<div class="big"><b>${falta}</b><span>${falta>1?'parcelas<br>faltando':'parcela<br>faltando'}</span></div>`:`<div class="big"><span style="font-size:40px;line-height:1.1">${ent?'Tudo pago':'Parcelas pagas'}</span></div>`}
+  <section class="hero"><div>${falta?`<div class="big"><b id="nf">${falta}</b><span>${falta>1?'parcelas<br>faltando':'parcela<br>faltando'}</span></div>`:`<div class="big"><span style="font-size:40px;line-height:1.1">${ent?'Tudo pago':'Parcelas pagas'}</span></div>`}
   <p>${ok} de ${s.n} ${ok===1?'paga':'pagas'}</p></div>
-  <div class="dots" role="img" aria-label="${ok} de ${s.n} parcelas pagas">${ns.map(i=>`<i class="${s.pagos[i]?'on':i===prox?'next':''}">${i}</i>`).join('')}</div></section>
-  <section class="kpis"><div><span>Já pago</span><b>${rs(pago)}</b></div><div><span>Falta pagar</span><b>${rs(total-pago)}</b></div>
+  <div class="dots" role="img" aria-label="${ok} de ${s.n} parcelas pagas">${ns.map(i=>`<i style="--i:${i}" class="${s.pagos[i]?'on':i===prox?'next':''} ${novos.has(String(i))&&s.pagos[i]?'novo':''}">${i}</i>`).join('')}</div></section>
+  <section class="kpis"><div><span>Já pago</span><b id="kp">${rs(pago)}</b></div><div><span>Falta pagar</span><b id="kf">${rs(total-pago)}</b></div>
   <div><span>Próxima parcela</span><b>${!prox?(falta?'Em conferência':'Nenhuma'):s.inicio?br(vence(prox)):prox+'ª de '+s.n}</b></div></section>
   ${garantia()}
   <h2>Pagamentos</h2><ul>${linha('e',s.entrada,'',!ent)}${ns.map(i=>linha(i,s.parcela,vence(i),(ent||pend('e'))&&i===prox)).join('')}</ul>
   <div class="bar" role="status" id="bar"><span id="msg"></span><button type="button" id="desc">Descartar</button><button type="button" class="go" id="salvar">Salvar</button></div>`;
   barra(); if(foco)$(foco)?.focus();
+  correr('nf',antes.falta??s.n,falta,String);correr('kp',antes.pago??0,pago,rs);correr('kf',total-(antes.pago??0),total-pago,rs);
+  antes={falta,pago};
+  if(primeira){primeira=false;setTimeout(()=>$('app').classList.remove('entra'),1600)}
 }
 function barra(){
   $('bar').hidden=!dono||!(mudou()||msg);
@@ -161,19 +214,19 @@ $('app').addEventListener('click',e=>{
   if(a==='c')return abrir(k);
   if(a==='r')return void recusar(k);
   if(a==='copiar')return void navigator.clipboard.writeText(location.origin).then(()=>b.textContent='Copiado',()=>b.textContent='Copie o endereço ao lado');
-  msg='';
+  msg='';let mudou1=[];
   if(b.id==='desc')s=structuredClone(base);
   else if(a==='entregue')s.entrega=iso(new Date());
   else if(a==='desentrega')s.entrega='';
-  else if(a==='b'){if(fixo(k))return;if(s.pagos[k])delete s.pagos[k];else s.pagos[k]=pend(k)?envios[k].data:iso(new Date())}
-  draw();
+  else if(a==='b'){if(fixo(k))return;if(s.pagos[k])delete s.pagos[k];else s.pagos[k]=pend(k)?envios[k].data:iso(new Date());mudou1=[k]}
+  draw(mudou1);
 });
 $('app').addEventListener('input',e=>{ if(['carro','nome'].includes(e.target.id)&&!salvando){s[e.target.id]=e.target.value;msg='';barra()} });
 $('app').addEventListener('focusout',e=>{
   const t=e.target;if(salvando||t.type!=='date')return;
   if(t.id==='inicio'||t.id==='entrega'){if(t.value===s[t.id])return;s[t.id]=t.value}
   else{if(!t.value||t.value===s.pagos[t.dataset.dia])return;s.pagos[t.dataset.dia]=t.value}
-  msg='';setTimeout(draw,0);
+  msg='';setTimeout(()=>draw(),0);
 });
 $('app').addEventListener('submit',e=>e.preventDefault());
 async function recusar(k){
@@ -184,9 +237,9 @@ async function recusar(k){
   }catch{msg='Sem conexão. Tente de novo.'}
   draw();
 }
-let alvo;
+let alvo, enviou;
 function abrir(k){
-  alvo=k;$('env').reset();$('ct').textContent='Paguei: '+nomeDe(k);$('cm').textContent='';
+  alvo=k;$('env').reset();$('feito').hidden=$('prog').hidden=true;$('ct').textContent='Paguei: '+nomeDe(k);$('cm').textContent='';
   $('cd').value=$('cd').max=iso(new Date());$('campos').hidden=false;$('enviar').hidden=false;$('fechar').textContent='Cancelar';
   $('dlg').showModal();
 }
@@ -196,15 +249,28 @@ $('env').addEventListener('submit',async e=>{
   if(!f){m.textContent='Escolha a foto ou o PDF do comprovante.';return}
   if(f.size>10*1024*1024){m.textContent='Arquivo muito grande. O limite é 10 MB.';return}
   const data=$('cd').value;$('enviar').disabled=$('fechar').disabled=true;m.textContent='Enviando...';
+  const barrinha=$('prog').firstElementChild;barrinha.style.width='0';$('prog').hidden=false;
   try{
-    const r=await fetch('/api/comprovante/'+alvo+'?data='+data,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f});
-    if(r.ok){envios[alvo]={data};draw();m.textContent='Comprovante enviado. A parcela aparece como paga depois da conferência.';$('campos').hidden=true;$('enviar').hidden=true;$('fechar').textContent='Fechar'}
-    else m.textContent=(await r.json()).erro;
+    const r=await new Promise((ok,erro)=>{
+      const x=new XMLHttpRequest();x.open('POST','/api/comprovante/'+alvo+'?data='+encodeURIComponent(data));
+      x.setRequestHeader('Content-Type','application/octet-stream');
+      x.upload.onprogress=e=>{if(e.lengthComputable)barrinha.style.width=e.loaded/e.total*100+'%'};
+      x.onload=()=>ok(x);x.onerror=x.onabort=erro;x.send(f);
+    });
+    if(r.status===200){envios[alvo]={data};$('campos').hidden=$('enviar').hidden=true;$('feito').hidden=false;m.textContent='Comprovante enviado! A parcela aparece como paga depois da conferência.';$('fechar').textContent='Fechar';enviou=alvo}
+    else{let t;try{t=JSON.parse(r.responseText).erro}catch{}m.textContent=t||'Não enviou. Tente de novo.'}
   }catch{m.textContent='Não enviou. Verifique a internet e tente de novo.'}
+  $('prog').hidden=true;
   $('enviar').disabled=$('fechar').disabled=false;
 });
+// a linha do tempo só muda quando a janela fecha, para a animação ser vista
+$('dlg').addEventListener('close',()=>{if(enviou){draw([enviou]);enviou=null}});
 $('dlg').addEventListener('cancel',e=>{if($('enviar').disabled)e.preventDefault()});
-draw();
+// comemora os pagamentos confirmados desde a última vez que este aparelho abriu a página
+let vistos=null;const CH=dono?'vistos-admin':'vistos', pagas=Object.keys(base.pagos);
+try{vistos=JSON.parse(localStorage.getItem(CH));localStorage.setItem(CH,JSON.stringify(pagas))}catch{}
+const recem=Array.isArray(vistos)?pagas.filter(k=>!vistos.includes(k)):[];
+draw(recem);if(recem.length)setTimeout(festa,500);
 addEventListener('beforeunload',e=>{if(dono&&mudou()&&!salvando)e.preventDefault()});
 }
 </script>
