@@ -22,3 +22,8 @@ Pagamento salvo não pode ser desfeito nem alterado pela página. Para corrigir,
 Antecipar é quitar as últimas parcelas; as próximas continuam vencendo e são pagas em ordem, sem desconto.
 Cada mês completo de antecedência dá R$ 50 (2%) de desconto na parcela. Não vale com parcela vencida em aberto.
 O desconto é calculado no envio do comprovante e fica gravado na confirmação. O valor está em `descMes`, em `server.js`.
+
+## Atraso
+
+Multa de 2% (R$ 50, uma vez) mais juros de 1% ao mês (R$ 25), contados por dia, por parcela vencida.
+Os valores estão em `multa` e `jurosMes`, em `server.js`.
