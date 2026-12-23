@@ -198,9 +198,9 @@ function garantia(){
   const hoje=iso(new Date()), fim=s.entrega&&soma(s.entrega,DIAS), resta=fim?entre(hoje,fim):0;
   const [n,t]=!s.entrega?[DIAS+' dias','Começa a valer no dia da entrega do carro.']:
     s.entrega>hoje?[DIAS+' dias',`Entrega em ${br(s.entrega)}. Vale até ${br(fim)}.`]:
-    resta<0?['Encerrada',`Valeu de ${br(s.entrega)} até ${br(fim)}.`]:
+    resta<0?['Fim da garantia',`O carro foi entregue em ${br(s.entrega)} e a garantia valeu até ${br(fim)}.`]:
     [resta===0?'Último dia':resta===1?'Falta 1 dia':`Faltam ${resta} dias`,`Carro entregue em ${br(s.entrega)}. Vale até ${br(fim)}.`];
-  return `<section class="gar"><div><h2>Garantia</h2><b>${n}</b></div><div><p>Garantia incondicional de ${DIAS} dias. Cobre motor, câmbio e demais itens do carro.</p><p>${t}</p>
+  return `<section class="gar"><div><h2>Garantia</h2><b>${n}</b></div><div><p>${n==='Fim da garantia'?`A garantia de ${DIAS} dias dada pelo vendedor ao comprador terminou.`:`Garantia incondicional de ${DIAS} dias. Cobre motor, câmbio e demais itens do carro.`}</p><p>${t}</p>
   ${!dono?'':s.entrega?`<div class="ac"><label>Data da entrega<input type="date" id="entrega" value="${esc(s.entrega)}"></label><button type="button" id="desentrega" data-a="desentrega">Desfazer entrega</button></div>`:
   `<div class="ac"><button type="button" class="go" id="entregue" data-a="entregue">Marcar carro como entregue</button></div>`}</div></section>`;
 }
