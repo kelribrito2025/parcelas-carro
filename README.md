@@ -11,3 +11,8 @@ Os comprovantes ficam no volume e só abrem com a senha.
 2. Em Variables, criar `SENHA_ADMIN` (8 caracteres ou mais).
 3. Criar um Volume ligado ao serviço, com o caminho `/dados`. É onde os pagamentos ficam guardados.
 4. Em Settings > Networking, clicar em Generate Domain. Esse é o link da compradora.
+
+## Corrigir um pagamento marcado por engano
+
+Pagamento salvo não pode ser desfeito nem alterado pela página. Para corrigir, crie no Railway a variável
+`LIBERAR_CORRECAO` com o valor `sim`, desfaça no `/admin`, salve e apague a variável.

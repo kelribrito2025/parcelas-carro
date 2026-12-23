@@ -19,6 +19,8 @@ const gravar = (arq, txt) => { fs.writeFileSync(arq + '.tmp', txt, { mode: 0o600
 if (!fs.existsSync(ARQ_CHAVE)) gravar(ARQ_CHAVE, crypto.randomBytes(32).toString('hex'));
 const CHAVE = fs.readFileSync(ARQ_CHAVE, 'utf8') + SENHA;
 
+// Pagamento salvo não pode ser desfeito nem alterado. Só para corrigir erro ou apagar testes: LIBERAR_CORRECAO=sim.
+const CORRECAO = process.env.LIBERAR_CORRECAO === 'sim';
 const FIXO = { entrada: 10000, parcela: 2500, n: 18 };
 const VAZIO = { rev: 0, estado: { carro: '', nome: '', inicio: '', entrega: '', pagos: {} }, envios: {} };
 // envios: comprovantes mandados pela compradora, por parcela: { arq, tipo, data } ou { recusado: true }.
@@ -87,7 +89,7 @@ const servidor = http.createServer(async (req, res) => {
     const { rev, estado, envios: todos } = ler();
     // Na página pública vai só a situação de cada envio, nunca o arquivo.
     const envios = Object.fromEntries(Object.entries(todos).map(([k, v]) => [k, v.recusado ? { recusado: true } : { data: v.data }]));
-    const dados = JSON.stringify({ rev, dono, envios, estado: { ...FIXO, ...estado } }).replace(/</g, '\\u003c');
+    const dados = JSON.stringify({ rev, dono, correcao: CORRECAO, envios, estado: { ...FIXO, ...estado } }).replace(/</g, '\\u003c');
     resp(200, 'text/html', pagina.replace('__DADOS__', () => dados));
   };
   try {
@@ -111,9 +113,10 @@ const servidor = http.createServer(async (req, res) => {
     if (rota === 'POST /api/salvar') {
       if (!logado(req)) return json(401, { erro: 'Entre de novo.' });
       if (semVolume) return json(503, { erro: 'Não salvou: falta criar o volume no Railway, onde os dados ficam guardados.' });
-      const c = await corpo(req), estado = validar(c.estado), { rev, envios } = ler();
+      const c = await corpo(req), estado = validar(c.estado), { rev, envios, estado: antes } = ler();
       if (!estado) return json(400, { erro: 'Não salvou: confira as datas preenchidas.' });
       if (c.rev !== rev) return json(409, { erro: 'Página desatualizada.' });
+      if (!CORRECAO && Object.entries(antes.pagos).some(([k, d]) => estado.pagos[k] !== d)) return json(403, { erro: 'Pagamento confirmado não pode ser desfeito nem alterado.' });
       gravar(ARQ, JSON.stringify({ rev: rev + 1, estado, envios }));
       return json(200, { ok: true });
     }
