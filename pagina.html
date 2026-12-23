@@ -69,6 +69,7 @@ dialog #qt{margin:16px 0 8px;font-weight:500}#esc div{display:flex;align-items:c
 #tot{background:var(--soft);border-radius:16px;padding:12px 16px;margin-top:14px}#tot div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:3px 0}#tot .ds{color:var(--ok);font-weight:500}
 #tot span+span{white-space:nowrap}#tot b{font-size:28px;font-weight:300;letter-spacing:-.8px;white-space:nowrap}
 li input+small{display:block;margin-top:4px}
+@media(max-width:380px){#esc div{gap:6px}#menos,#mais{width:46px;height:46px}#todas{flex:none}}
 /* animações: só em quem mudou (li.novo) e na abertura da página (.entra) */
 button,.bt{transition:transform .12s,background-color .2s}button:active:not(:disabled),.bt:active{transform:scale(.95)}
 @keyframes sobe{from{opacity:0;transform:translateY(14px)}}
