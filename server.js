@@ -23,8 +23,8 @@ const CHAVE = fs.readFileSync(ARQ_CHAVE, 'utf8') + SENHA;
 const CORRECAO = process.env.LIBERAR_CORRECAO === 'sim';
 // Atraso: multa de 2% uma vez (R$ 50) e juros de 1% ao mês (R$ 25), contados por dia.
 // Até 2 dias de atraso não cobra nada; do 3º em diante, conta desde o vencimento.
-// descMes: desconto em reais por mês adiantado, em cada parcela (1,4% de R$ 2.500).
-const FIXO = { entrada: 10000, parcela: 2500, n: 18, descMes: 35, multa: 50, jurosMes: 25, tolerancia: 2, limite: 30 };
+// descMes: desconto em reais por mês adiantado, em cada parcela (2% de R$ 2.500).
+const FIXO = { entrada: 10000, parcela: 2500, n: 18, descMes: 50, multa: 50, jurosMes: 25, tolerancia: 2, limite: 30 };
 const hojeBR = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 // vencimento e meses: a mesma conta existe em pagina.html; mude nos dois lugares.
 const vence = (inicio, k) => {
