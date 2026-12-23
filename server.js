@@ -37,6 +37,9 @@ const meses = (de, ate) => { // meses completos entre duas datas
   const fimDoMes = z === new Date(x, y, 0).getDate();
   return (x - a) * 12 + (y - m) - (z < d && !fimDoMes ? 1 : 0);
 };
+const abertas = (d) => Array.from({ length: FIXO.n }, (_, i) => i + 1).filter((i) => !d.estado.pagos[i] && !(d.envios[i] && !d.envios[i].recusado));
+// Antecipar é quitar as últimas: a parcela só conta se todas as abertas depois dela estiverem no mesmo pagamento.
+const ehUltima = (d, k, ks) => k !== 'e' && abertas(d).every((j) => j <= Number(k) || ks.includes(String(j)));
 function desconto(d, k, data) {
   const v = vence(d.estado.inicio, k);
   if (!v) return 0;
@@ -180,9 +183,11 @@ const servidor = http.createServer(async (req, res) => {
       if (!livre(d)) return ocupada();
       // O valor vem da conta do servidor; "total" é o que a página mostrou para ela pagar.
       const total = url.searchParams.get('total');
-      const descs = ks.map((k) => (total === null ? 0 : desconto(d, k, data)));
+      const descs = ks.map((k) => (total === null || !ehUltima(d, k, ks) ? 0 : desconto(d, k, data)));
       const devido = ks.reduce((t, k, i) => t + (k === 'e' ? FIXO.entrada : FIXO.parcela) - descs[i], 0);
       if (total !== null && Number(total) !== devido) return json(409, { erro: 'O valor mudou. Recarregue a página e confira antes de enviar.' });
+      const fora = ks.find((k) => k !== 'e' && Number(k) !== abertas(d)[0] && !ehUltima(d, k, ks));
+      if (fora) return json(409, { erro: `Pague primeiro a parcela ${abertas(d)[0]}. A antecipação vale só para as últimas parcelas.` });
       const arq = `${ks[0]}-${crypto.randomBytes(8).toString('hex')}.${tipo[1]}`;
       fs.writeFileSync(path.join(PASTA_COMP, arq), buf, { mode: 0o600 });
       ks.forEach((k, i) => { d.envios[k] = { arq, tipo: tipo[0], data, ...(descs[i] && { desc: descs[i] }) }; });

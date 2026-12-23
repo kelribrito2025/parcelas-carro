@@ -19,5 +19,6 @@ Pagamento salvo não pode ser desfeito nem alterado pela página. Para corrigir,
 
 ## Adiantamento
 
+Antecipar é quitar as últimas parcelas; as próximas continuam vencendo e são pagas em ordem, sem desconto.
 Cada mês completo de antecedência dá R$ 50 (2%) de desconto na parcela. Não vale com parcela vencida em aberto.
 O desconto é calculado no envio do comprovante e fica gravado na confirmação. O valor está em `descMes`, em `server.js`.
