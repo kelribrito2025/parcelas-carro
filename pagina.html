@@ -64,10 +64,10 @@ li{grid-template-columns:34px minmax(0,1fr) auto;gap:2px 12px;--m:34px}.no{width
 .tag{grid-column:2;grid-row:2;justify-self:start;margin-top:4px}li>.ac,li.largo>.ac{grid-column:3;grid-row:2;margin-top:4px}li.largo>.ac{grid-column:2/-1;grid-row:3;justify-content:flex-start;margin-top:8px}.gar{grid-template-columns:minmax(0,1fr)!important;gap:10px!important;padding:18px!important}.bar span{flex-basis:100%}.bar button{flex:1}}
 
 .adi{background:var(--card);margin-top:-16px}
-#esc{margin-top:16px;max-height:min(300px,38vh);overflow-y:auto;border:1px solid var(--line);border-radius:16px}
-dialog .op{display:flex;align-items:center;gap:12px;margin:0;padding:9px 14px;min-height:48px;border-top:1px solid var(--line);cursor:pointer}.op:first-child{border-top:0}
-.op input{width:22px;height:22px;min-height:0;margin:0;flex:none;accent-color:var(--blue)}.op span:nth-child(2){flex:1}.op small,#tot small{display:block;font-size:13px;font-weight:400;color:var(--muted)}.op .val{text-align:right}
-#esc p{padding:0 14px}#tot{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--soft);border-radius:16px;padding:12px 16px;margin-top:12px}#tot b{font-size:26px;font-weight:300;letter-spacing:-.8px;white-space:nowrap}
+dialog #qt{margin:16px 0 8px;font-weight:500}#esc div{display:flex;align-items:center;gap:10px}
+#menos,#mais{width:52px;height:52px;padding:0;font-size:24px;font-weight:400}#menos,#mais{flex:none}#n{min-width:52px;text-align:center;font-size:44px;font-weight:300;line-height:1;letter-spacing:-1.5px;font-variant-numeric:tabular-nums}#todas{margin-left:auto;padding:8px 14px}
+#tot{background:var(--soft);border-radius:16px;padding:12px 16px;margin-top:14px}#tot div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:3px 0}#tot .ds{color:var(--ok);font-weight:500}
+#tot span+span{white-space:nowrap}#tot b{font-size:28px;font-weight:300;letter-spacing:-.8px;white-space:nowrap}
 li input+small{display:block;margin-top:4px}
 /* animações: só em quem mudou (li.novo) e na abertura da página (.entra) */
 button,.bt{transition:transform .12s,background-color .2s}button:active:not(:disabled),.bt:active{transform:scale(.95)}
@@ -97,7 +97,7 @@ dialog[open]{animation:sobe .3s cubic-bezier(.2,.7,.2,1)}
 </style></head><body>
 <main id="app"></main>
 <dialog id="dlg" aria-labelledby="ct"><form id="env" novalidate><h2 id="ct"></h2><div id="campos">
-<div id="esc"></div><div id="tot" aria-live="polite"></div>
+<div id="esc"><p id="qt">Quantas parcelas quer antecipar?</p><div role="group" aria-labelledby="qt"><button type="button" id="menos" aria-label="Menos uma parcela">−</button><output id="n" aria-live="polite">1</output><button type="button" id="mais" aria-label="Mais uma parcela">+</button><button type="button" id="todas">Todas</button></div></div><div id="tot" aria-live="polite"></div>
 <label for="cd">Data do pagamento</label><input type="date" id="cd">
 <label for="cf">Comprovante (foto ou PDF, até 10 MB)</label><input type="file" id="cf" accept="image/jpeg,image/png,image/webp,application/pdf"></div>
 <div id="prog" hidden><i></i></div><div class="feito" id="feito" hidden aria-hidden="true"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
@@ -158,12 +158,12 @@ function garantia(){
   `<div class="ac"><button type="button" class="go" id="entregue" data-a="entregue">Marcar carro como entregue</button></div>`}</div></section>`;
 }
 function adiantar(){
-  if(!s.inicio)return dono?'<p class="aviso alerta">Preencha o vencimento da 1ª parcela em Ajustes para liberar o adiantamento com desconto.</p>':'';
+  if(!s.inicio)return dono?'<p class="aviso alerta">Preencha o vencimento da 1ª parcela em Ajustes para liberar a antecipação com desconto.</p>':'';
   const hoje=iso(new Date()), l=adiantaveis(hoje), eco=l.reduce((t,k)=>t+descDe(k,hoje),0);
   const atr=atrasada();if(!l.length&&!atr)return '';
-  return `<section class="gar adi"><div><h2>Adiantar parcelas</h2><b>${rs(s.descMes)} por mês</b></div><div><p>É o desconto em cada parcela, para cada mês adiantado.</p>
-  <p>${atr?'Há parcela vencida. O desconto volta quando ela for paga.':`Adiantando ${l.length===1?'a parcela disponível':'as '+l.length+' parcelas disponíveis'} hoje, o desconto é de ${rs(eco)}.`}</p>
-  ${dono||atr?'':'<div class="ac"><button type="button" class="go" id="adiantar" data-a="adiantar">Escolher parcelas</button></div>'}</div></section>`;
+  return `<section class="gar adi"><div><h2>Antecipar parcelas</h2><b>${rs(s.descMes)} por mês</b></div><div><p>É o desconto em cada parcela, para cada mês antecipado. A antecipação começa pelas últimas.</p>
+  <p>${atr?'Há parcela vencida. O desconto volta quando ela for paga.':`Antecipando ${l.length===1?'a parcela disponível':'as '+l.length+' parcelas disponíveis'} hoje, o desconto é de ${rs(eco)}.`}</p>
+  ${dono||atr?'':'<div class="ac"><button type="button" class="go" id="adiantar" data-a="adiantar">Antecipar</button></div>'}</div></section>`;
 }
 const calmo=matchMedia('(prefers-reduced-motion:reduce)').matches;
 let novos=new Set(), primeira=true, antes={};
@@ -195,7 +195,7 @@ function draw(mudaram=[]){
   const bruto=(ent?s.entrada:0)+ok*s.parcela, pago=bruto-desc, resta=total-bruto;
   $('app').className=primeira?'own entra':'own';
   $('app').innerHTML=`<header><h1>${s.carro?esc(s.carro):'Parcelas do carro'}</h1>
-  <p>${s.nome?'Compradora: '+esc(s.nome)+'. ':''}Entrada de ${rs(s.entrada)} e ${s.n} parcelas de ${rs(s.parcela)}. Total ${rs(total)}.${desc?` Desconto por adiantamento: ${rs(desc)}.`:''}</p></header>
+  <p>${s.nome?'Compradora: '+esc(s.nome)+'. ':''}Entrada de ${rs(s.entrada)} e ${s.n} parcelas de ${rs(s.parcela)}. Total ${rs(total)}.${desc?` Desconto por antecipação: ${rs(desc)}.`:''}</p></header>
   ${dono?`<div class="aviso"><span>Link da compradora: <b>${esc(location.origin)}</b></span><button type="button" id="copiar" data-a="copiar">Copiar link</button></div>`:''}
   ${dono&&correcao?'<p class="aviso alerta">Modo de correção ligado: pagamentos podem ser desfeitos. Apague LIBERAR_CORRECAO no Railway quando terminar.</p>':''}
   ${dono&&conf?`<p class="aviso alerta">${conf===1?'1 comprovante':conf+' comprovantes'} para conferir na lista de pagamentos. Confirme só depois de ver o dinheiro na conta.</p>`:''}
@@ -272,27 +272,26 @@ async function recusar(k){
   draw();
 }
 let alvo, enviou;
-let marcadas=new Set();
-const escolhidas=()=>alvo?[alvo]:[...marcadas].sort((a,b)=>a-b);
+let qtd=1;
+// antecipa sempre de trás para frente: as últimas parcelas, que têm o maior desconto
+const escolhidas=()=>alvo?[alvo]:adiantaveis($('cd').value).slice(-qtd);
 const totalDe=ks=>ks.reduce((t,k)=>t+cheio(k)-descDe(k,$('cd').value),0);
-function lista(){ // parcelas que podem ser adiantadas na data escolhida
-  const data=$('cd').value;
-  if(!alvo){
-    const l=adiantaveis(data);marcadas=new Set([...marcadas].filter(k=>l.includes(k)));
-    $('esc').innerHTML=l.length?`<label class="op"><input type="checkbox" id="todas" ${marcadas.size===l.length?'checked':''}><span>Todas</span></label>`+
-      l.map(k=>`<label class="op"><input type="checkbox" id="op-${k}" data-op="${k}" ${marcadas.has(k)?'checked':''}><span>Parcela ${k}<small>Vence em ${br(vence(k))}</small></span><span class="val">${rs(s.parcela-descDe(k,data))}<small>${rs(descDe(k,data))} a menos</small></span></label>`).join(''):'<p>Nenhuma parcela pode ser adiantada nessa data.</p>';
-  }
-  const ks=escolhidas(), t=totalDe(ks), d=ks.reduce((x,k)=>x+cheio(k),0)-t;
-  $('tot').innerHTML=ks.length?`<span>${alvo?'Valor a pagar':ks.length===1?'1 parcela':ks.length+' parcelas'}${d?`<small>Desconto de ${rs(d)}</small>`:''}</span><b>${rs(t)}</b>`:'<span>Escolha as parcelas que quer adiantar.</span>';
+const quais=ks=>ks.length===1?'Parcela '+ks[0]:ks.length===2?'Parcelas '+ks.join(' e '):ks.at(-1)-ks[0]===ks.length-1?`Parcelas ${ks[0]} a ${ks.at(-1)}`:'Parcelas '+ks.join(', ');
+function lista(){
+  const max=alvo?1:adiantaveis($('cd').value).length;
+  qtd=Math.min(Math.max(1,qtd),max||1);
+  const ks=escolhidas(), t=totalDe(ks), c=ks.reduce((x,k)=>x+cheio(k),0), d=c-t;
+  $('n').textContent=qtd;$('menos').disabled=qtd<=1;$('mais').disabled=$('todas').disabled=qtd>=max;
+  $('tot').innerHTML=!ks.length?'<span>Nenhuma parcela pode ser antecipada nessa data.</span>':
+    `${alvo?'':`<div><span>${quais(ks)}</span><span>${rs(c)}</span></div>`}${d?`<div class="ds"><span>Desconto</span><span>- ${rs(d)}</span></div>`:''}<div><span>Total</span><b>${rs(t)}</b></div>`;
 }
-$('esc').addEventListener('change',e=>{
-  if(e.target.id==='todas')marcadas=new Set(e.target.checked?adiantaveis($('cd').value):[]);
-  else{const k=+e.target.dataset.op;e.target.checked?marcadas.add(k):marcadas.delete(k)}
-  const f=e.target.id;lista();$(f)?.focus();$('cm').textContent='';
+$('esc').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  qtd=b.id==='todas'?99:qtd+(b.id==='mais'?1:-1);lista();$('cm').textContent='';
 });
 $('cd').addEventListener('change',lista);
 function abrir(k){
-  alvo=k;marcadas=new Set();$('esc').hidden=!!k;$('env').reset();$('feito').hidden=$('prog').hidden=true;$('ct').textContent=k?'Paguei: '+nomeDe(k):'Adiantar parcelas';$('cm').textContent='';
+  alvo=k;qtd=1;$('esc').hidden=!!k;$('env').reset();$('feito').hidden=$('prog').hidden=true;$('ct').textContent=k?'Paguei: '+nomeDe(k):'Antecipar parcelas';$('cm').textContent='';
   $('cd').value=$('cd').max=iso(new Date());$('campos').hidden=false;$('enviar').hidden=false;$('fechar').textContent='Cancelar';
   lista();$('dlg').showModal();$('dlg').scrollTop=0;
 }
@@ -300,7 +299,7 @@ $('fechar').addEventListener('click',()=>$('dlg').close());
 $('env').addEventListener('submit',async e=>{
   e.preventDefault();const f=$('cf').files[0], m=$('cm');
   const ks=escolhidas();
-  if(!ks.length){m.textContent='Escolha pelo menos uma parcela.';return}
+  if(!ks.length){m.textContent='Nenhuma parcela pode ser antecipada nessa data.';return}
   if(!f){m.textContent='Escolha a foto ou o PDF do comprovante.';return}
   if(f.size>10*1024*1024){m.textContent='Arquivo muito grande. O limite é 10 MB.';return}
   const data=$('cd').value, total=totalDe(ks);$('enviar').disabled=$('fechar').disabled=true;m.textContent='Enviando...';
