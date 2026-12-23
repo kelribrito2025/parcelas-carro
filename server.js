@@ -24,11 +24,11 @@ const CORRECAO = process.env.LIBERAR_CORRECAO === 'sim';
 // Atraso: multa de 2% uma vez (R$ 50) e juros de 1% ao mês (R$ 25), contados por dia.
 // Até 2 dias de atraso não cobra nada; do 3º em diante, conta desde o vencimento.
 // descMes: desconto em reais por mês adiantado, em cada parcela (1,2% de R$ 2.500).
-const FIXO = { entrada: 10000, parcela: 2500, n: 18, descMes: 30, multa: 50, jurosMes: 25, tolerancia: 2 };
+const FIXO = { entrada: 10000, parcela: 2500, n: 18, descMes: 30, multa: 50, jurosMes: 25, tolerancia: 2, limite: 30 };
 const hojeBR = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 // vencimento e meses: a mesma conta existe em pagina.html; mude nos dois lugares.
 const vence = (inicio, k) => {
-  if (!inicio || k === 'e') return '';
+  if (!inicio || !ehParcela(String(k))) return '';
   const [a, m, d] = inicio.split('-').map(Number), i = Number(k), dt = new Date(Date.UTC(a, m - 2 + i, 1));
   const ult = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 0)).getUTCDate();
   dt.setUTCDate(Math.min(d, ult));
@@ -49,11 +49,26 @@ function atraso(inicio, k, data) {
 }
 const abertas = (d) => Array.from({ length: FIXO.n }, (_, i) => i + 1).filter((i) => !d.estado.pagos[i] && !(d.envios[i] && !d.envios[i].recusado));
 // Antecipar é quitar as últimas: a parcela só conta se todas as abertas depois dela estiverem no mesmo pagamento.
-const ehUltima = (d, k, ks) => k !== 'e' && abertas(d).every((j) => j <= Number(k) || ks.includes(String(j)));
+const ehUltima = (d, k, ks) => ehParcela(k) && abertas(d).every((j) => j <= Number(k) || ks.includes(String(j)));
+// Atraso de mais de 30 dias em qualquer parcela: volta para a dívida o desconto das que foram antecipadas
+// antes disso e ainda não teriam vencido. Só vale para antecipação feita com o aviso na tela (perde: true).
+const dif = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+function perdidas(d) {
+  const quebras = [];
+  for (let i = 1; i <= FIXO.n; i++) {
+    const v = vence(d.estado.inicio, i), e = d.envios[i];
+    if (!v || dif(v, d.estado.pagos[i] || (e && !e.recusado ? e.data : hojeBR())) <= FIXO.limite) continue;
+    quebras.push(new Date(Date.parse(v) + (FIXO.limite + 1) * 864e5).toISOString().slice(0, 10));
+  }
+  return Object.keys(d.estado.descontos).filter((k) => d.envios[k]?.perde && quebras.some((b) => d.estado.pagos[k] < b && vence(d.estado.inicio, k) >= b));
+}
+const emAberto = (d, k) => !d.estado.pagos[k] && !(d.envios[k] && !d.envios[k].recusado);
+const valorDe = (d, k) => (k === 'e' ? FIXO.entrada : k[0] === 'd' ? d.estado.descontos[k.slice(1)] : FIXO.parcela);
 function desconto(d, k, data) {
   const v = vence(d.estado.inicio, k);
   if (!v) return 0;
-  // Com parcela vencida em aberto, não há desconto.
+  // Com parcela vencida ou desconto perdido em aberto, não há desconto.
+  if (perdidas(d).some((x) => emAberto(d, 'd' + x))) return 0;
   for (let i = 1; i <= FIXO.n; i++) {
     const e = d.envios[i];
     if (!d.estado.pagos[i] && !(e && !e.recusado) && vence(d.estado.inicio, i) < hojeBR()) return 0;
@@ -68,7 +83,9 @@ const ler = () => {
 };
 const PASTA_COMP = path.join(PASTA, 'comprovantes');
 fs.mkdirSync(PASTA_COMP, { recursive: true });
-const chaveOk = (k) => k === 'e' || (/^[1-9]\d?$/.test(k) && Number(k) <= FIXO.n);
+// Chaves: 'e' (entrada), '1' a '18' (parcelas) e 'd1' a 'd18' (desconto perdido daquela parcela).
+const ehParcela = (k) => /^[1-9]\d?$/.test(k) && Number(k) <= FIXO.n;
+const chaveOk = (k) => k === 'e' || ehParcela(k.replace(/^d/, ''));
 const LIMITE = 10 * 1024 * 1024;
 // O tipo vem do conteúdo do arquivo, não do que o navegador diz.
 function tipoArquivo(b) {
@@ -136,7 +153,7 @@ const servidor = http.createServer(async (req, res) => {
   const mostrar = (dono) => {
     const { rev, estado, envios: todos } = ler();
     // Na página pública vai só a situação de cada envio, nunca o arquivo.
-    const envios = Object.fromEntries(Object.entries(todos).map(([k, v]) => [k, v.recusado ? { recusado: true } : { data: v.data, desc: v.desc || 0, enc: v.enc || 0, ...(dono && { grupo: v.arq }) }]));
+    const envios = Object.fromEntries(Object.entries(todos).map(([k, v]) => [k, v.recusado ? { recusado: true } : { data: v.data, desc: v.desc || 0, enc: v.enc || 0, perde: !!v.perde, ...(dono && { grupo: v.arq }) }]));
     const dados = JSON.stringify({ rev, dono, correcao: CORRECAO, envios, estado: { ...FIXO, ...estado } }).replace(/</g, '\\u003c');
     resp(200, 'text/html', pagina.replace('__DADOS__', () => dados));
   };
@@ -165,6 +182,8 @@ const servidor = http.createServer(async (req, res) => {
       if (!estado) return json(400, { erro: 'Não salvou: confira as datas preenchidas.' });
       if (c.rev !== rev) return json(409, { erro: 'Página desatualizada.' });
       if (!CORRECAO && Object.entries(antes.pagos).some(([k, d]) => estado.pagos[k] !== d || (estado.descontos[k] || 0) !== (antes.descontos[k] || 0) || (estado.encargos[k] || 0) !== (antes.encargos[k] || 0))) return json(403, { erro: 'Pagamento confirmado não pode ser desfeito nem alterado.' });
+      const lost = perdidas({ estado, envios });
+      if (Object.keys(estado.pagos).some((k) => k[0] === 'd' && !antes.pagos[k] && !lost.includes(k.slice(1)))) return json(400, { erro: 'Desconto perdido não confere. Recarregue a página.' });
       if (Object.entries(estado.encargos).some(([k, v]) => v !== antes.encargos[k] && v !== envios[k]?.enc)) return json(400, { erro: 'A multa não confere. Recarregue a página.' });
       // Desconto só entra se for o que foi calculado no envio do comprovante.
       if (Object.entries(estado.descontos).some(([k, v]) => v !== antes.descontos[k] && v !== envios[k]?.desc)) return json(400, { erro: 'O desconto não confere. Recarregue a página.' });
@@ -199,15 +218,16 @@ const servidor = http.createServer(async (req, res) => {
       if (!livre(d)) return ocupada();
       // O valor vem da conta do servidor; "total" é o que a página mostrou para ela pagar.
       const total = url.searchParams.get('total');
+      if (ks.some((k) => k[0] === 'd' && !perdidas(d).includes(k.slice(1)))) return json(409, { erro: 'Não há desconto perdido para pagar. Recarregue a página.' });
       const descs = ks.map((k) => (!ehUltima(d, k, ks) ? 0 : desconto(d, k, data)));
       const encs = ks.map((k) => atraso(d.estado.inicio, k, data));
-      const devido = ks.reduce((t, k, i) => t + (k === 'e' ? FIXO.entrada : FIXO.parcela) - descs[i] + encs[i], 0);
+      const devido = ks.reduce((t, k, i) => t + valorDe(d, k) - descs[i] + encs[i], 0);
       if (total === null || Math.abs(Number(total) - devido) > 0.004 || Number.isNaN(Number(total))) return json(409, { erro: 'O valor mudou. Recarregue a página e confira antes de enviar.' });
-      const fora = ks.find((k) => k !== 'e' && Number(k) !== abertas(d)[0] && !ehUltima(d, k, ks));
+      const fora = ks.find((k) => ehParcela(k) && Number(k) !== abertas(d)[0] && !ehUltima(d, k, ks));
       if (fora) return json(409, { erro: `Pague primeiro a parcela ${abertas(d)[0]}. A antecipação vale só para as últimas parcelas.` });
       const arq = `${ks[0]}-${crypto.randomBytes(8).toString('hex')}.${tipo[1]}`;
       fs.writeFileSync(path.join(PASTA_COMP, arq), buf, { mode: 0o600 });
-      ks.forEach((k, i) => { d.envios[k] = { arq, tipo: tipo[0], data, ...(descs[i] && { desc: descs[i] }), ...(encs[i] && { enc: encs[i] }) }; });
+      ks.forEach((k, i) => { d.envios[k] = { arq, tipo: tipo[0], data, ...(descs[i] && { desc: descs[i], perde: true }), ...(encs[i] && { enc: encs[i] }) }; });
       gravar(ARQ, JSON.stringify(d));
       return json(200, { ok: true });
     }

@@ -68,7 +68,7 @@ dialog #qt{margin:16px 0 8px;font-weight:500}#esc div{display:flex;align-items:c
 #menos,#mais{width:52px;height:52px;padding:0;font-size:24px;font-weight:400}#menos,#mais{flex:none}#n{min-width:52px;text-align:center;font-size:44px;font-weight:300;line-height:1;letter-spacing:-1.5px;font-variant-numeric:tabular-nums}#todas{margin-left:auto;padding:8px 14px}
 #tot{background:var(--soft);border-radius:16px;padding:12px 16px;margin-top:14px}#tot div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:3px 0}#tot .at{color:var(--bad)}#tot .ds{color:var(--ok);font-weight:500}
 #tot span+span{white-space:nowrap}#tot b{font-size:28px;font-weight:300;letter-spacing:-.8px;white-space:nowrap}
-dialog #av{margin:12px 0 0;padding:12px 14px;border-radius:14px;font-size:14px;background:light-dark(#fff4e2,#453620);color:light-dark(#7a3a06,#f9d69e)}#av b{font-weight:600}.regra{color:var(--ink2);font-size:14px;margin-top:6px}.regra b{font-weight:500;color:var(--bad)}.gar small{color:var(--ink2);font-size:14px}
+dialog #av{margin:12px 0 0;padding:12px 14px;border-radius:14px;font-size:14px;background:light-dark(#fff4e2,#453620);color:light-dark(#7a3a06,#f9d69e)}#av b{font-weight:600}.regra{color:var(--ink2);font-size:14px;margin-top:6px}.regra b{font-weight:500;color:var(--bad)}.perd{margin-bottom:28px}.perd li::before{display:none}.gar small{color:var(--ink2);font-size:14px}
 dialog #como{margin:14px 0 0;color:var(--ink2);font-size:14px}
 li input+small{display:block;margin-top:4px}
 @media(max-width:380px){#esc div{gap:6px}#menos,#mais{width:46px;height:46px}#todas{flex:none}}
@@ -126,26 +126,50 @@ const meses = (de, ate) => { // meses completos entre duas datas
   const fimDoMes = z === new Date(x, y, 0).getDate();
   return (x - a) * 12 + (y - m) - (z < d && !fimDoMes ? 1 : 0);
 };
-const atrasada=()=>Array.from({length:s.n},(_,i)=>i+1).some(i=>!s.pagos[i]&&!pend(i)&&vence(i)&&vence(i)<iso(new Date()));
-const descDe=(k,data)=>k==='e'||!s.inicio||!data||atrasada()?0:Math.min(s.n,Math.max(0,meses(data,vence(+k))))*s.descMes;
+// parcelas antecipadas que perderam o desconto por atraso de mais de 30 dias (mesma conta em server.js)
+function perdidas(){
+  const quebras=[];
+  for(let i=1;i<=s.n;i++){
+    const v=vence(i);if(!v||entre(v,s.pagos[i]||(pend(i)?envios[i].data:iso(new Date())))<=s.limite)continue;
+    quebras.push(soma(v,s.limite+1));
+  }
+  return Object.keys(s.descontos).filter(k=>envios[k]?.perde&&quebras.some(b=>s.pagos[k]<b&&vence(+k)>=b));
+}
+const dAbertas=()=>perdidas().map(k=>'d'+k).filter(k=>!s.pagos[k]&&!pend(k));
+function secPerdidos(){
+  const chaves=[...new Set([...perdidas().map(k=>'d'+k),...Object.keys(s.pagos).filter(k=>k[0]==='d')])];if(!chaves.length)return '';
+  const g={};for(const k of chaves){const id=s.pagos[k]?'p'+s.pagos[k]+(fixo(k)?'':'r'):pend(k)?'c'+(envios[k].grupo||envios[k].data):'a';(g[id]??=[]).push(k)}
+  return `<h2>Desconto perdido</h2><p class="regra">Houve atraso de mais de ${s.limite} dias em uma parcela. O desconto das parcelas antecipadas voltou para a dívida.</p><ul class="perd">${Object.values(g).map(ks=>{
+    const k=ks[0], id=ks.join('-'), pg=s.pagos[k], pd=pend(k), rasc=pg&&!base.pagos[k], n=ks.map(x=>x.slice(1));
+    const tag=rasc?['wait','Falta salvar']:pg?['ok','Paga']:pd?['next','Em conferência']:['bad','A pagar'];
+    const bt=(a,txt,go)=>`<button type="button" id="${a}-${id}" data-a="${a}" data-k="${a==='c'?'d':id}" class="${go?'go':''}">${txt}</button>`;
+    const ver=envios[k]&&!envios[k].recusado&&dono?`<a class="bt" href="/admin/comprovante/${k}" target="_blank" rel="noopener">Ver comprovante</a>`:'';
+    const ac=dono?(pg?ver+(fixo(k)?'':bt('b','Desfazer')):pd?ver+bt('r','Recusar')+bt('b','Confirmar',1):bt('b','Marcar paga')):pg||pd?'':bt('c','Pagar',1);
+    const sub=pg?'Paga em '+br(pg):pd?'Comprovante enviado, pago em '+br(envios[k].data):envios[k]?.recusado?'Comprovante recusado, envie de novo':'Desconto que voltou para a dívida';
+    return `<li style="--i:0" class="${ver?'largo':''} ${novos.has(k)?'novo':''}"><span class="no ${tag[0]}" aria-hidden="true">${pg&&!rasc?'✓':'!'}</span><div class="oq"><b>${n.length>1?'Parcelas '+n.join(', '):'Parcela '+n[0]}</b><small>${sub}</small></div>
+    <span class="val">${rs(ks.reduce((t,x)=>t+cheio(x),0))}</span><span class="tag ${tag[0]}">${tag[1]}</span>${ac?`<div class="ac">${ac}</div>`:''}</li>`}).join('')}</ul>`;
+}
+const atrasada=()=>Array.from({length:s.n},(_,i)=>i+1).some(i=>!s.pagos[i]&&!pend(i)&&vence(i)&&vence(i)<iso(new Date()))||dAbertas().length>0;
+const descDe=(k,data)=>!ehParcela(k)||!s.inicio||!data||atrasada()?0:Math.min(s.n,Math.max(0,meses(data,vence(+k))))*s.descMes;
 // multa e juros por atraso na data do pagamento (mesma conta em server.js)
 function atraso(k,data){
-  const v=k==='e'?'':vence(+k);if(!v||!data||data<=v)return {dias:0,multa:0,juros:0,t:0};
+  const v=ehParcela(k)?vence(+k):'';if(!v||!data||data<=v)return {dias:0,multa:0,juros:0,t:0};
   const dias=entre(v,data);if(dias<=s.tolerancia)return {dias:0,multa:0,juros:0,t:0};
   const t=Math.round((s.multa+s.jurosMes/30*dias)*100)/100;
   return {dias,multa:s.multa,juros:Math.round((t-s.multa)*100)/100,t};
 }
 const abertas=()=>Array.from({length:s.n},(_,i)=>i+1).filter(i=>!s.pagos[i]&&!pend(i));
 // desconto só para as últimas: todas as abertas depois dela precisam estar no mesmo pagamento (igual em server.js)
-const descEm=(k,ks,data)=>k!=='e'&&abertas().every(j=>j<=+k||ks.map(String).includes(String(j)))?descDe(k,data):0;
-const cheio=k=>k==='e'?s.entrada:s.parcela;
+const descEm=(k,ks,data)=>ehParcela(k)&&abertas().every(j=>j<=+k||ks.map(String).includes(String(j)))?descDe(k,data):0;
+const cheio=k=>String(k)[0]==='d'?s.descontos[k.slice(1)]||0:k==='e'?s.entrada:s.parcela;
 const adiantaveis=data=>Array.from({length:s.n},(_,i)=>i+1).filter(i=>!s.pagos[i]&&!pend(i)&&descDe(i,data)>0);
 const grupoDe=k=>Object.keys(envios).filter(x=>pend(x)&&envios[x].grupo===envios[k].grupo);
 const mudou=()=>JSON.stringify(s)!==JSON.stringify(base);
 
 const fixo=k=>!!base.pagos[k]&&!correcao; // pagamento já salvo: não muda mais
+const ehParcela=k=>/^\d+$/.test(k);
 const pend=k=>!s.pagos[k]&&envios[k]&&!envios[k].recusado;
-const nomeDe=k=>k==='e'?'Entrada':'Parcela '+k;
+const nomeDe=k=>String(k)[0]==='d'?'Desconto perdido da parcela '+k.slice(1):k==='e'?'Entrada':'Parcela '+k;
 function linha(k,valor,data,prox,pode){
   const nome=nomeDe(k), pg=s.pagos[k], pd=pend(k), rec=!pg&&envios[k]?.recusado, atras=!pg&&data&&data<iso(new Date());
   const rasc=pg&&base.pagos[k]!==pg; // marcada, mas ainda não salva
@@ -176,8 +200,8 @@ function adiantar(){
   if(!s.inicio)return dono?'<p class="aviso alerta">Preencha o vencimento da 1ª parcela em Ajustes para liberar a antecipação com desconto.</p>':'';
   const hoje=iso(new Date()), l=adiantaveis(hoje), eco=l.reduce((t,k)=>t+descDe(k,hoje),0);
   const atr=atrasada();if(!l.length&&!atr)return '';
-  return `<section class="gar adi"><div><h2>Antecipar parcelas</h2><b>${rs(s.descMes)} a menos</b><small>em cada parcela, por mês antecipado</small></div><div><p>Antecipar é quitar as últimas parcelas com desconto. As dos próximos meses continuam vencendo normalmente.</p>
-  <p>${atr?'Há parcela vencida. O desconto volta quando ela for paga.':`Quitando ${l.length===1?'a parcela que falta':'as '+l.length+' parcelas'} hoje, o desconto é de ${rs(eco)}.`}</p>
+  return `<section class="gar adi"><div><h2>Antecipar parcelas</h2><b>${rs(s.descMes)} a menos</b><small>em cada parcela, por mês antecipado</small></div><div><p>Antecipar é quitar as últimas parcelas com desconto. As dos próximos meses continuam vencendo normalmente. Se atrasar uma parcela por mais de ${s.limite} dias, você perde esse desconto.</p>
+  <p>${atr?'Há valor vencido. A antecipação com desconto volta quando ele for pago.':`Quitando ${l.length===1?'a parcela que falta':'as '+l.length+' parcelas'} hoje, o desconto é de ${rs(eco)}.`}</p>
   ${dono||atr?'':'<div class="ac"><button type="button" class="go" id="adiantar" data-a="adiantar">Antecipar</button></div>'}</div></section>`;
 }
 const calmo=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -205,13 +229,14 @@ function festa(){
 function draw(mudaram=[]){
   novos=new Set(mudaram.map(String));
   const foco=document.activeElement?.id, ns=Array.from({length:s.n},(_,i)=>i+1);
-  const ok=ns.filter(i=>base.pagos[i]).length, confP=ns.filter(pend).length, falta=s.n-ok, prox=ns.find(i=>!s.pagos[i]&&!pend(i)), conf=['e',...ns].filter(pend).length, ent=!!base.pagos.e;
+  const ok=ns.filter(i=>base.pagos[i]).length, confP=ns.filter(pend).length, falta=s.n-ok, prox=ns.find(i=>!s.pagos[i]&&!pend(i)), conf=new Set(['e',...ns,...perdidas().map(k=>'d'+k)].filter(pend).map(k=>envios[k].grupo)).size, ent=!!base.pagos.e;
   const total=s.entrada+s.n*s.parcela, desc=ns.reduce((t,i)=>t+(base.pagos[i]?base.descontos[i]||0:0),0);
   const bruto=(ent?s.entrada:0)+ok*s.parcela, enc=ns.reduce((t,i)=>t+(base.pagos[i]?base.encargos[i]||0:0),0);
-  const devendo=abertas().reduce((t,i)=>t+atraso(i,iso(new Date())).t,0), pago=bruto-desc+enc, resta=total-bruto+devendo;
+  const devendo=abertas().reduce((t,i)=>t+atraso(i,iso(new Date())).t,0), dp=Object.keys(base.pagos).filter(k=>k[0]==='d').reduce((t,k)=>t+cheio(k),0), dt=[...new Set([...perdidas().map(k=>'d'+k),...Object.keys(base.pagos).filter(k=>k[0]==='d')])].reduce((t,k)=>t+cheio(k),0);
+  const pago=bruto-desc+enc+dp, resta=total-bruto+devendo+dt-dp;
   $('app').className=primeira?'own entra':'own';
   $('app').innerHTML=`<header><h1>${s.carro?esc(s.carro):'Parcelas do carro'}</h1>
-  <p>${s.nome?'Compradora: '+esc(s.nome)+'. ':''}Entrada de ${rs(s.entrada)} e ${s.n} parcelas de ${rs(s.parcela)}. Total ${rs(total)}.${desc?` Desconto por antecipação: ${rs(desc)}.`:''}</p></header>
+  <p>${s.nome?'Compradora: '+esc(s.nome)+'. ':''}Entrada de ${rs(s.entrada)} e ${s.n} parcelas de ${rs(s.parcela)}. Total ${rs(total)}.${desc-dt>0?` Desconto por antecipação: ${rs(desc-dt)}.`:''}</p></header>
   ${dono?`<div class="aviso"><span>Link da compradora: <b>${esc(location.origin)}</b></span><button type="button" id="copiar" data-a="copiar">Copiar link</button></div>`:''}
   ${dono&&correcao?'<p class="aviso alerta">Modo de correção ligado: pagamentos podem ser desfeitos. Apague LIBERAR_CORRECAO no Railway quando terminar.</p>':''}
   ${dono&&conf?`<p class="aviso alerta">${conf===1?'1 comprovante':conf+' comprovantes'} para conferir na lista de pagamentos. Confirme só depois de ver o dinheiro na conta.</p>`:''}
@@ -219,13 +244,13 @@ function draw(mudaram=[]){
   <label>Vencimento da 1ª parcela<input type="date" id="inicio" value="${esc(s.inicio)}"></label>
   <label>Carro (opcional)<input id="carro" maxlength="50" value="${esc(s.carro)}"></label>
   <label>Nome da compradora (opcional)<input id="nome" maxlength="50" value="${esc(s.nome)}"></label></div></form>`:''}
-  <section class="hero"><div>${falta?`<div class="big"><b id="nf">${falta}</b><span>${falta>1?'parcelas<br>faltando':'parcela<br>faltando'}</span></div>`:`<div class="big"><span style="font-size:40px;line-height:1.1">${ent?'Tudo pago':'Parcelas pagas'}</span></div>`}
+  <section class="hero"><div>${falta?`<div class="big"><b id="nf">${falta}</b><span>${falta>1?'parcelas<br>faltando':'parcela<br>faltando'}</span></div>`:`<div class="big"><span style="font-size:40px;line-height:1.1">${ent&&dt===dp?'Tudo pago':'Parcelas pagas'}</span></div>`}
   <p>${ok} de ${s.n} parcelas pagas${confP?`, ${confP} em conferência`:''}</p><p>${ent?'Entrada paga':pend('e')?'Entrada em conferência':'Entrada a pagar'}</p></div>
   <div class="dots" role="img" aria-label="${ok} de ${s.n} parcelas pagas">${ns.map(i=>`<i style="--i:${i}" class="${base.pagos[i]?'on':i===prox?'next':''} ${novos.has(String(i))&&base.pagos[i]?'novo':''}">${i}</i>`).join('')}</div></section>
   <section class="kpis"><div><span>Já pago</span><b id="kp">${rs(pago)}</b></div><div><span>Falta pagar</span><b id="kf">${rs(resta)}</b></div>
   <div><span>Próxima parcela</span><b>${!prox?(falta?'Em conferência':'Nenhuma'):s.inicio?br(vence(prox)):prox+'ª de '+s.n}</b></div></section>
   ${garantia()}${adiantar()}
-  <h2>Pagamentos</h2><p class="regra">Atraso de até ${s.tolerancia} dias não tem multa. Depois disso, multa de 2% (${rs(s.multa)}) mais juros de 1% ao mês, contados por dia desde o vencimento.${devendo?` <b>Multa e juros até hoje: ${rs(devendo)}.</b>`:''}</p><ul>${linha('e',s.entrada,'',!ent,true)}${ns.map(i=>linha(i,s.parcela,vence(i),(ent||pend('e'))&&i===prox,i===prox)).join('')}</ul>
+  ${secPerdidos()}<h2>Pagamentos</h2><p class="regra">Atraso de até ${s.tolerancia} dias não tem multa. Depois disso, multa de 2% (${rs(s.multa)}) mais juros de 1% ao mês, contados por dia desde o vencimento.${devendo?` <b>Multa e juros até hoje: ${rs(devendo)}.</b>`:''}</p><ul>${linha('e',s.entrada,'',!ent,true)}${ns.map(i=>linha(i,s.parcela,vence(i),(ent||pend('e'))&&i===prox,i===prox)).join('')}</ul>
   <div class="bar" role="status" id="bar"><span id="msg"></span><button type="button" id="desc">Descartar</button><button type="button" class="go" id="salvar">Salvar</button></div>`;
   barra(); if(foco)$(foco)?.focus();
   correr('nf',antes.falta??s.n,falta,String);correr('kp',antes.pago??0,pago,rs);correr('kf',antes.resta??total,resta,rs);
@@ -258,17 +283,17 @@ $('app').addEventListener('click',e=>{
   const a=b.dataset.a, k=b.dataset.k;
   if(a==='c')return abrir(k);
   if(a==='adiantar')return abrir();
-  if(a==='r')return void recusar(k);
+  if(a==='r')return void recusar(k.split('-')[0]);
   if(a==='copiar')return void navigator.clipboard.writeText(location.origin).then(()=>b.textContent='Copiado',()=>b.textContent='Copie o endereço ao lado');
   msg='';let mudou1=[];
   if(b.id==='desc')s=structuredClone(base);
   else if(a==='entregue')s.entrega=iso(new Date());
   else if(a==='desentrega')s.entrega='';
-  else if(a==='b'){if(fixo(k))return;
-    if(s.pagos[k]){delete s.pagos[k];delete s.descontos[k];delete s.encargos[k];mudou1=[k]}
+  else if(a==='b'){const l=k.split('-'), k0=l[0];if(fixo(k0))return;
+    if(s.pagos[k0]){for(const x of l){delete s.pagos[x];delete s.descontos[x];delete s.encargos[x]}mudou1=l}
     // um comprovante de várias parcelas confirma todas juntas
-    else if(pend(k)){mudou1=grupoDe(k);for(const x of mudou1){s.pagos[x]=envios[x].data;if(envios[x].desc)s.descontos[x]=envios[x].desc;if(envios[x].enc)s.encargos[x]=envios[x].enc}}
-    else{s.pagos[k]=iso(new Date());mudou1=[k]}}
+    else if(pend(k0)){mudou1=grupoDe(k0);for(const x of mudou1){s.pagos[x]=envios[x].data;if(envios[x].desc)s.descontos[x]=envios[x].desc;if(envios[x].enc)s.encargos[x]=envios[x].enc}}
+    else{for(const x of l)s.pagos[x]=iso(new Date());mudou1=l}}
   draw(mudou1);
 });
 $('app').addEventListener('input',e=>{ if(['carro','nome'].includes(e.target.id)&&!salvando){s[e.target.id]=e.target.value;msg='';barra()} });
@@ -293,7 +318,7 @@ let qtd=1;
 // ao pagar uma parcela, a antecipação é opcional (começa em 0) e soma as últimas ao mesmo pagamento
 const podeAntecipar=()=>adiantaveis($('cd').value).filter(k=>String(k)!==alvo);
 const extras=()=>qtd?podeAntecipar().slice(-qtd):[];
-const escolhidas=()=>alvo?[alvo,...extras()]:extras();
+const escolhidas=()=>alvo==='d'?dAbertas():alvo?[alvo,...extras()]:extras();
 const totalDe=ks=>ks.reduce((t,k)=>t+cheio(k)-descEm(k,ks,$('cd').value)+atraso(k,$('cd').value).t,0);
 const quais=ks=>ks.length===1?'Parcela '+ks[0]:ks.length===2?'Parcelas '+ks.join(' e '):ks.at(-1)-ks[0]===ks.length-1?`Parcelas ${ks[0]} a ${ks.at(-1)}`:'Parcelas '+ks.join(', ');
 function lista(){
@@ -302,11 +327,11 @@ function lista(){
   const ex=extras(), ks=escolhidas(), t=totalDe(ks), soma=l=>l.reduce((x,k)=>x+cheio(k),0), at=atraso(alvo||'e',$('cd').value), d=Math.round((soma(ks)+at.t-t)*100)/100;
   const resto=abertas().filter(k=>!ks.map(String).includes(String(k)))[0];
   $('av').innerHTML=ex.length&&!resto?'Com este pagamento, <b>todas as parcelas ficam quitadas</b>.':
-    '<b>A antecipação vale só para as últimas parcelas.</b> Você não fica sem pagar nos próximos meses.'+(ex.length?` O próximo pagamento continua sendo a parcela ${resto}, em ${br(vence(resto))}.`:'');
+    '<b>A antecipação vale só para as últimas parcelas.</b> Você não fica sem pagar nos próximos meses.'+(ex.length?` O próximo pagamento continua sendo a parcela ${resto}, em ${br(vence(resto))}.`:'')+` <b>Se atrasar uma parcela por mais de ${s.limite} dias, você perde este desconto.</b>`;
   $('n').textContent=qtd;$('menos').disabled=qtd<=min;$('mais').disabled=$('todas').disabled=qtd>=max;
   const linha=(a,b,c='')=>`<div class="${c}"><span>${a}</span><span>${b}</span></div>`;
   $('tot').innerHTML=!ks.length?'<span>Nenhuma parcela pode ser antecipada nessa data.</span>':
-    (alvo?linha(nomeDe(alvo),rs(cheio(alvo))):'')+(at.t?linha('Multa por atraso',rs(at.multa),'at')+linha(`Juros de ${at.dias} ${at.dias===1?'dia':'dias'}`,rs(at.juros),'at'):'')+(ex.length?linha((alvo?'Antecipar: ':'')+quais(ex),rs(soma(ex))):'')+
+    (alvo==='d'?ks.map(k=>linha('Desconto da parcela '+k.slice(1),rs(cheio(k)))).join(''):alvo?linha(nomeDe(alvo),rs(cheio(alvo))):'')+(at.t?linha('Multa por atraso',rs(at.multa),'at')+linha(`Juros de ${at.dias} ${at.dias===1?'dia':'dias'}`,rs(at.juros),'at'):'')+(ex.length?linha((alvo?'Antecipar: ':'')+quais(ex),rs(soma(ex))):'')+
     (d?linha('Desconto','- '+rs(d),'ds'):'')+`<div><span>Total</span><b>${rs(t)}</b></div>`;
 }
 $('esc').addEventListener('click',e=>{
@@ -315,7 +340,7 @@ $('esc').addEventListener('click',e=>{
 });
 $('cd').addEventListener('change',lista);
 function abrir(k){
-  alvo=k;qtd=k?0:1;$('qt').textContent=k?'Quer antecipar as últimas parcelas com desconto?':'Quantas das últimas parcelas quer antecipar?';$('env').reset();$('feito').hidden=$('prog').hidden=true;$('ct').textContent=k?'Pagar '+(k==='e'?'entrada':'parcela '+k):'Antecipar parcelas';$('cm').textContent='';
+  alvo=k;qtd=k?0:1;$('qt').textContent=k?'Quer antecipar as últimas parcelas com desconto?':'Quantas das últimas parcelas quer antecipar?';$('env').reset();$('feito').hidden=$('prog').hidden=true;$('ct').textContent=k?'Pagar '+(k==='d'?'desconto perdido':k==='e'?'entrada':'parcela '+k):'Antecipar parcelas';$('cm').textContent='';
   $('cd').value=$('cd').max=iso(new Date());$('campos').hidden=false;$('enviar').hidden=false;$('fechar').textContent='Cancelar';
   lista();$('dlg').showModal();$('dlg').scrollTop=0;
 }
@@ -335,7 +360,7 @@ $('env').addEventListener('submit',async e=>{
       x.upload.onprogress=e=>{if(e.lengthComputable)barrinha.style.width=e.loaded/e.total*100+'%'};
       x.onload=()=>ok(x);x.onerror=x.onabort=erro;x.send(f);
     });
-    if(r.status===200){const ds=ks.map(k=>descEm(k,ks,data)), es=ks.map(k=>atraso(k,data).t);ks.forEach((k,i)=>envios[k]={data,desc:ds[i],enc:es[i]});$('campos').hidden=$('enviar').hidden=true;$('feito').hidden=false;m.textContent='Comprovante enviado! '+(ks.length>1?'As parcelas aparecem como pagas':'A parcela aparece como paga')+' depois da conferência.';$('fechar').textContent='Fechar';enviou=ks}
+    if(r.status===200){const ds=ks.map(k=>descEm(k,ks,data)), es=ks.map(k=>atraso(k,data).t);ks.forEach((k,i)=>envios[k]={data,desc:ds[i],enc:es[i]});$('campos').hidden=$('enviar').hidden=true;$('feito').hidden=false;m.textContent='Comprovante enviado! '+(alvo==='d'?'O valor aparece como pago':ks.length>1?'As parcelas aparecem como pagas':'A parcela aparece como paga')+' depois da conferência.';$('fechar').textContent='Fechar';enviou=ks}
     else{let t;try{t=JSON.parse(r.responseText).erro}catch{}m.textContent=t||'Não enviou. Tente de novo.'}
   }catch{m.textContent='Não enviou. Verifique a internet e tente de novo.'}
   $('prog').hidden=true;
