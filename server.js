@@ -20,8 +20,24 @@ if (!fs.existsSync(ARQ_CHAVE)) gravar(ARQ_CHAVE, crypto.randomBytes(32).toString
 const CHAVE = fs.readFileSync(ARQ_CHAVE, 'utf8') + SENHA;
 
 const FIXO = { entrada: 10000, parcela: 2500, n: 18 };
-const VAZIO = { rev: 0, estado: { carro: '', nome: '', inicio: '', pagos: {} } };
-const ler = () => (fs.existsSync(ARQ) ? JSON.parse(fs.readFileSync(ARQ, 'utf8')) : VAZIO);
+const VAZIO = { rev: 0, estado: { carro: '', nome: '', inicio: '', entrega: '', pagos: {} }, envios: {} };
+// envios: comprovantes mandados pela compradora, por parcela: { arq, tipo, data } ou { recusado: true }.
+const ler = () => {
+  const d = fs.existsSync(ARQ) ? JSON.parse(fs.readFileSync(ARQ, 'utf8')) : {};
+  return { rev: d.rev || 0, estado: { ...VAZIO.estado, ...d.estado }, envios: d.envios || {} };
+};
+const PASTA_COMP = path.join(PASTA, 'comprovantes');
+fs.mkdirSync(PASTA_COMP, { recursive: true });
+const chaveOk = (k) => k === 'e' || (/^[1-9]\d?$/.test(k) && Number(k) <= FIXO.n);
+const LIMITE = 10 * 1024 * 1024;
+// O tipo vem do conteúdo do arquivo, não do que o navegador diz.
+function tipoArquivo(b) {
+  if (b.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return ['image/jpeg', 'jpg'];
+  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return ['image/png', 'png'];
+  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return ['image/webp', 'webp'];
+  if (b.toString('latin1', 0, 5) === '%PDF-') return ['application/pdf', 'pdf'];
+  return null;
+}
 
 const pagina = fs.readFileSync(path.join(aqui, 'pagina.html'), 'utf8');
 const entrar = fs.readFileSync(path.join(aqui, 'entrar.html'), 'utf8');
@@ -39,18 +55,21 @@ function validar(e) {
   if (!e || typeof e !== 'object' || !e.pagos || typeof e.pagos !== 'object') return null;
   if (typeof e.carro !== 'string' || typeof e.nome !== 'string' || e.carro.length > 50 || e.nome.length > 50) return null;
   if (e.inicio !== '' && !dataOk(e.inicio)) return null;
+  if (e.entrega !== '' && !dataOk(e.entrega)) return null;
   const pagos = {};
   for (const [k, d] of Object.entries(e.pagos)) {
-    if (!(k === 'e' || (/^[1-9]\d?$/.test(k) && Number(k) <= FIXO.n)) || !dataOk(d)) return null;
+    if (!chaveOk(k) || !dataOk(d)) return null;
     pagos[k] = d;
   }
-  return { carro: e.carro, nome: e.nome, inicio: e.inicio, pagos };
+  return { carro: e.carro, nome: e.nome, inicio: e.inicio, entrega: e.entrega, pagos };
 }
 
 // Trava de tentativas de senha: 8 erros por endereço a cada 15 minutos.
 const erros = new Map();
 const JANELA = 15 * 60e3;
-setInterval(() => { for (const [ip, e] of erros) if (e.ate < Date.now()) erros.delete(ip); }, JANELA).unref();
+// Envio de comprovantes: 30 por endereço a cada 15 minutos.
+const envios15 = new Map();
+setInterval(() => { for (const m of [erros, envios15]) for (const [ip, e] of m) if (e.ate < Date.now()) m.delete(ip); }, JANELA).unref();
 
 async function corpo(req) {
   if (!/^application\/json/.test(req.headers['content-type'] || '')) throw new Error('tipo');
@@ -65,18 +84,21 @@ const servidor = http.createServer(async (req, res) => {
     'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', ...extra }).end(txt);
   const json = (cod, o, extra) => resp(cod, 'application/json', JSON.stringify(o), extra);
   const mostrar = (dono) => {
-    const { rev, estado } = ler();
-    const dados = JSON.stringify({ rev, dono, estado: { ...FIXO, ...estado } }).replace(/</g, '\\u003c');
+    const { rev, estado, envios: todos } = ler();
+    // Na página pública vai só a situação de cada envio, nunca o arquivo.
+    const envios = Object.fromEntries(Object.entries(todos).map(([k, v]) => [k, v.recusado ? { recusado: true } : { data: v.data }]));
+    const dados = JSON.stringify({ rev, dono, envios, estado: { ...FIXO, ...estado } }).replace(/</g, '\\u003c');
     resp(200, 'text/html', pagina.replace('__DADOS__', () => dados));
   };
   try {
-    const rota = req.method + ' ' + req.url.split('?')[0];
+    const url = new URL(req.url, 'http://x');
+    const rota = req.method + ' ' + url.pathname;
+    const ip = String(req.headers['x-real-ip'] || req.socket.remoteAddress);
     if (rota === 'GET /') return mostrar(false);
     if (rota === 'GET /saude') return json(200, { ok: true });
     if (rota === 'GET /admin') return logado(req) ? mostrar(true) : resp(200, 'text/html', entrar);
     if (rota === 'POST /api/entrar') {
       if (SENHA.length < 8) return json(503, { erro: 'Falta definir a senha (SENHA_ADMIN, com 8 letras ou mais) no Railway.' });
-      const ip = String(req.headers['x-real-ip'] || req.socket.remoteAddress);
       let e = erros.get(ip);
       if (!e || e.ate < Date.now()) e = { n: 0, ate: Date.now() + JANELA };
       if (e.n >= 8) return json(429, { erro: 'Muitas tentativas. Espere 15 minutos.' });
@@ -89,11 +111,61 @@ const servidor = http.createServer(async (req, res) => {
     if (rota === 'POST /api/salvar') {
       if (!logado(req)) return json(401, { erro: 'Entre de novo.' });
       if (semVolume) return json(503, { erro: 'Não salvou: falta criar o volume no Railway, onde os dados ficam guardados.' });
-      const c = await corpo(req), estado = validar(c.estado), { rev } = ler();
+      const c = await corpo(req), estado = validar(c.estado), { rev, envios } = ler();
       if (!estado) return json(400, { erro: 'Não salvou: confira as datas preenchidas.' });
       if (c.rev !== rev) return json(409, { erro: 'Página desatualizada.' });
-      gravar(ARQ, JSON.stringify({ rev: rev + 1, estado }));
+      gravar(ARQ, JSON.stringify({ rev: rev + 1, estado, envios }));
       return json(200, { ok: true });
+    }
+    const [, acao, k] = /^\/(api\/comprovante|api\/recusar|admin\/comprovante)\/(\w+)$/.exec(url.pathname) || [];
+    if (acao && !chaveOk(k)) return json(404, { erro: 'Parcela não encontrada.' });
+    // Compradora manda o comprovante. Só vira pagamento quando o dono confirma.
+    if (acao === 'api/comprovante' && req.method === 'POST') {
+      if (semVolume) return json(503, { erro: 'O envio ainda não está disponível.' });
+      let u = envios15.get(ip);
+      if (!u || u.ate < Date.now()) u = { n: 0, ate: Date.now() + JANELA };
+      if (u.n >= 30) return json(429, { erro: 'Muitos envios. Espere 15 minutos.' });
+      u.n++; envios15.set(ip, u);
+      const data = url.searchParams.get('data');
+      if (!dataOk(data) || Date.parse(data) > Date.now() + 864e5) return json(400, { erro: 'Confira a data do pagamento.' });
+      const livre = (d) => !d.estado.pagos[k] && !(d.envios[k] && !d.envios[k].recusado);
+      const ocupada = () => json(409, { erro: 'Esta parcela já está paga ou em conferência. Recarregue a página.' });
+      if (!livre(ler())) return ocupada();
+      if (Number(req.headers['content-length']) > LIMITE) return json(413, { erro: 'Arquivo muito grande. O limite é 10 MB.' }, { Connection: 'close' });
+      const partes = []; let tam = 0;
+      for await (const c of req) {
+        tam += c.length;
+        if (tam > LIMITE) return json(413, { erro: 'Arquivo muito grande. O limite é 10 MB.' }, { Connection: 'close' });
+        partes.push(c);
+      }
+      const buf = Buffer.concat(partes), tipo = tipoArquivo(buf);
+      if (!tipo) return json(400, { erro: 'Envie uma foto (JPG, PNG) ou um PDF.' });
+      const d = ler();
+      if (!livre(d)) return ocupada();
+      const arq = `${k}-${crypto.randomBytes(8).toString('hex')}.${tipo[1]}`;
+      fs.writeFileSync(path.join(PASTA_COMP, arq), buf, { mode: 0o600 });
+      d.envios[k] = { arq, tipo: tipo[0], data };
+      gravar(ARQ, JSON.stringify(d));
+      return json(200, { ok: true });
+    }
+    if (acao === 'api/recusar' && req.method === 'POST') {
+      if (!logado(req)) return json(401, { erro: 'Entre de novo.' });
+      await corpo(req);
+      const d = ler(), v = d.envios[k];
+      if (!v?.arq || d.estado.pagos[k]) return json(409, { erro: 'Recarregue a página: este comprovante mudou.' });
+      d.envios[k] = { recusado: true };
+      gravar(ARQ, JSON.stringify(d));
+      fs.rmSync(path.join(PASTA_COMP, v.arq), { force: true });
+      return json(200, { ok: true });
+    }
+    if (acao === 'admin/comprovante' && req.method === 'GET') {
+      if (!logado(req)) return resp(401, 'text/plain', 'Entre em /admin primeiro.');
+      const v = ler().envios[k];
+      if (!v?.arq) return resp(404, 'text/plain', 'Comprovante não encontrado.');
+      const onde = v.tipo === 'application/pdf' ? 'attachment' : 'inline';
+      return res.writeHead(200, { 'Content-Type': v.tipo, 'Content-Disposition': `${onde}; filename="comprovante-${v.arq}"`,
+        'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'" })
+        .end(fs.readFileSync(path.join(PASTA_COMP, v.arq)));
     }
     resp(404, 'text/plain', 'Página não encontrada');
   } catch (e) {

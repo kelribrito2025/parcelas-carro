@@ -29,7 +29,7 @@ header p{color:var(--muted);margin-top:8px}
 .kpis b{display:block;font-size:32px;font-weight:300;letter-spacing:-1.2px;line-height:1.2;margin-top:4px;font-variant-numeric:tabular-nums}
 ul{list-style:none;margin:14px 0 0;padding:0;border:1px solid var(--line);border-radius:16px;overflow:hidden}
 li{display:grid;grid-template-columns:minmax(0,1fr) auto 104px;gap:16px;align-items:center;padding:13px 16px;border-top:1px solid var(--line)}
-li:first-child{border-top:0}.own li{grid-template-columns:minmax(0,1fr) auto 104px 130px}
+li:first-child{border-top:0}.own li{grid-template-columns:minmax(0,1fr) auto 124px}.own li>.ac{grid-column:1/-1}
 li b{font-weight:500;display:block}li small{font-size:13.5px;color:var(--muted)}
 .val{font-variant-numeric:tabular-nums;white-space:nowrap}
 .tag{justify-self:end;border-radius:8px;padding:3px 9px;font-size:13px;font-weight:500;background:var(--card);color:var(--ink2);white-space:nowrap}
@@ -44,19 +44,30 @@ label{font-size:14px;font-weight:500}
 input{display:block;width:100%;margin-top:6px;font:16px Geist,system-ui,sans-serif;min-height:44px;padding:8px 12px;border:1px solid var(--input);border-radius:12px;background:var(--surface);color:var(--ink)}
 li input{margin-top:4px;width:160px;min-height:44px}
 .bar{position:sticky;bottom:12px;margin-top:16px;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;box-shadow:0 12px 24px -6px rgba(16,24,40,.25)}
-.bar span{flex:1 1 200px}[hidden]{display:none!important}
+.bar span{flex:1 1 200px}.ac{display:flex;flex-wrap:wrap;gap:8px;align-items:end}li>.ac{justify-content:flex-end}
+.bt{display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:14px;min-height:44px;padding:8px 18px;border:1px solid var(--input);border-radius:999px;color:var(--ink);text-decoration:none}
+.gar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:24px;align-items:center;background:var(--soft);border-radius:20px;padding:24px;margin-bottom:32px}
+.gar b{display:block;font-size:32px;font-weight:300;letter-spacing:-1.2px;margin-top:4px}.gar p+p{color:var(--ink2);margin-top:4px}.gar .ac{margin-top:14px}
+.aviso{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--card);border-radius:20px;padding:14px 20px;margin-top:20px}.aviso b{font-weight:500;overflow-wrap:anywhere}.alerta{background:var(--soft);color:var(--link)}
+dialog{width:min(440px,calc(100% - 32px));border:0;border-radius:24px;padding:24px;background:var(--surface);color:var(--ink)}dialog::backdrop{background:rgba(8,16,40,.5)}
+dialog form{background:none;margin:0;padding:0}dialog label{display:block;margin-top:16px}dialog form p{margin:16px 0;color:var(--ink)}dialog .ac{justify-content:flex-end}
+[hidden]{display:none!important}
 @media(max-width:760px){main{margin:0;border-radius:0;padding:20px 16px 28px}h1{font-size:30px;line-height:34px;letter-spacing:-1px}
 .hero{grid-template-columns:minmax(0,1fr);padding:22px 18px;gap:22px}.big span{line-height:1.2}.big b{font-size:88px}.dots{gap:6px}.dots i{border-radius:9px;font-size:13px}
 .kpis{gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}.kpis div{padding:16px}.kpis div:last-child{grid-column:1/-1}.kpis b{font-size:25px;letter-spacing:-.8px}
 .f{grid-template-columns:minmax(0,1fr)}li{grid-template-columns:minmax(0,1fr) auto 84px;gap:10px;padding:12px}
-.own li{grid-template-columns:minmax(0,1fr) auto auto}.own li button{grid-column:1/-1}.bar span{flex-basis:100%}.bar button{flex:1}}
+.own li{grid-template-columns:minmax(0,1fr) auto auto}li .ac>*{flex:1 1 auto}.gar{grid-template-columns:minmax(0,1fr)!important;gap:10px!important;padding:18px!important}.bar span{flex-basis:100%}.bar button{flex:1}}
 </style></head><body>
 <main id="app"></main>
+<dialog id="dlg" aria-labelledby="ct"><form id="env" novalidate><h2 id="ct"></h2><div id="campos">
+<label for="cd">Data do pagamento</label><input type="date" id="cd">
+<label for="cf">Comprovante (foto ou PDF, até 10 MB)</label><input type="file" id="cf" accept="image/jpeg,image/png,image/webp,application/pdf"></div>
+<p id="cm" role="status"></p><div class="ac"><button type="button" id="fechar">Cancelar</button><button class="go" id="enviar">Enviar</button></div></form></dialog>
 <script type="application/json" id="dados">__DADOS__</script>
 <script id="js">
 {
 const $=i=>document.getElementById(i);
-const {rev,dono,estado:base}=JSON.parse($('dados').textContent);
+const {rev,dono,envios,estado:base}=JSON.parse($('dados').textContent);
 let s=structuredClone(base), msg='', salvando=false;
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const rs=v=>'R$ '+v.toLocaleString('pt-BR',{minimumFractionDigits:0});
@@ -69,20 +80,39 @@ const vence=i=>{ // mesmo dia todo mês; se o mês for curto, usa o último dia
 };
 const mudou=()=>JSON.stringify(s)!==JSON.stringify(base);
 
-function linha(k,nome,valor,data,prox){
-  const pg=s.pagos[k], atras=!pg&&data&&data<iso(new Date());
-  const tag=pg?['ok','Paga']:atras?['bad','Vencida']:prox?['next','Próxima']:['','A pagar'];
-  const sub=pg?'Paga em '+br(pg):data?'Vence em '+br(data):'';
+const pend=k=>!s.pagos[k]&&envios[k]&&!envios[k].recusado;
+const nomeDe=k=>k==='e'?'Entrada':'Parcela '+k;
+function linha(k,valor,data,prox){
+  const nome=nomeDe(k), pg=s.pagos[k], pd=pend(k), rec=!pg&&envios[k]?.recusado, atras=!pg&&data&&data<iso(new Date());
+  const tag=pg?['ok','Paga']:pd?['next','Em conferência']:atras?['bad','Vencida']:prox?['next','Próxima']:['','A pagar'];
+  const sub=pg?'Paga em '+br(pg):pd?'Comprovante enviado, pago em '+br(envios[k].data):(rec?'Comprovante recusado, envie de novo. ':'')+(data?'Vence em '+br(data):'');
+  const bt=(id,txt,go)=>`<button type="button" id="${id}-${k}" data-a="${id}" data-k="${k}" class="${go?'go':''}" aria-label="${txt}: ${nome}">${txt}</button>`;
+  const ver=envios[k]&&!envios[k].recusado?`<a class="bt" href="/admin/comprovante/${k}" target="_blank" rel="noopener" aria-label="Ver comprovante: ${nome}">Ver comprovante</a>`:'';
+  const acoes=dono?(pg?ver+bt('b','Desfazer'):pd?ver+bt('r','Recusar')+bt('b','Confirmar',1):bt('b','Marcar paga')):pg||pd?'':bt('c','Já paguei',prox||atras);
   return `<li><div><b>${nome}</b>${pg&&dono?`<input type="date" id="d-${k}" data-dia="${k}" value="${esc(pg)}" aria-label="Data do pagamento: ${nome}">`:sub?`<small>${esc(sub)}</small>`:''}</div>
-  <span class="val">${rs(valor)}</span><span class="tag ${tag[0]}">${tag[1]}</span>${dono?`<button type="button" id="b-${k}" data-k="${k}" aria-label="${pg?'Desfazer':'Marcar paga'}: ${nome}">${pg?'Desfazer':'Marcar paga'}</button>`:''}</li>`;
+  <span class="val">${rs(valor)}</span><span class="tag ${tag[0]}">${tag[1]}</span>${acoes?`<div class="ac">${acoes}</div>`:''}</li>`;
+}
+const DIAS=90, soma=(d,n)=>{const [a,m,x]=d.split('-').map(Number);return iso(new Date(a,m-1,x+n))};
+const entre=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5);
+function garantia(){
+  const hoje=iso(new Date()), fim=s.entrega&&soma(s.entrega,DIAS), resta=fim?entre(hoje,fim):0;
+  const [n,t]=!s.entrega?[DIAS+' dias','Começa a valer no dia da entrega do carro.']:
+    s.entrega>hoje?[DIAS+' dias',`Entrega em ${br(s.entrega)}. Vale até ${br(fim)}.`]:
+    resta<0?['Encerrada',`Valeu de ${br(s.entrega)} até ${br(fim)}.`]:
+    [resta===0?'Último dia':resta===1?'Falta 1 dia':`Faltam ${resta} dias`,`Carro entregue em ${br(s.entrega)}. Vale até ${br(fim)}.`];
+  return `<section class="gar"><div><h2>Garantia</h2><b>${n}</b></div><div><p>Garantia incondicional de ${DIAS} dias. Cobre motor, câmbio e demais itens do carro.</p><p>${t}</p>
+  ${!dono?'':s.entrega?`<div class="ac"><label>Data da entrega<input type="date" id="entrega" value="${esc(s.entrega)}"></label><button type="button" id="desentrega" data-a="desentrega">Desfazer entrega</button></div>`:
+  `<div class="ac"><button type="button" class="go" id="entregue" data-a="entregue">Marcar carro como entregue</button></div>`}</div></section>`;
 }
 function draw(){
   const foco=document.activeElement?.id, ns=Array.from({length:s.n},(_,i)=>i+1);
-  const ok=ns.filter(i=>s.pagos[i]).length, falta=s.n-ok, prox=ns.find(i=>!s.pagos[i]), ent=!!s.pagos.e;
+  const ok=ns.filter(i=>s.pagos[i]).length, falta=s.n-ok, prox=ns.find(i=>!s.pagos[i]&&!pend(i)), conf=['e',...ns].filter(pend).length, ent=!!s.pagos.e;
   const total=s.entrada+s.n*s.parcela, pago=(ent?s.entrada:0)+ok*s.parcela;
-  $('app').className=dono?'own':'';
+  $('app').className='own';
   $('app').innerHTML=`<header><h1>${s.carro?esc(s.carro):'Parcelas do carro'}</h1>
   <p>${s.nome?'Compradora: '+esc(s.nome)+'. ':''}Entrada de ${rs(s.entrada)} e ${s.n} parcelas de ${rs(s.parcela)}. Total ${rs(total)}.</p></header>
+  ${dono?`<div class="aviso"><span>Link da compradora: <b>${esc(location.origin)}</b></span><button type="button" id="copiar" data-a="copiar">Copiar link</button></div>`:''}
+  ${dono&&conf?`<p class="aviso alerta">${conf===1?'1 comprovante':conf+' comprovantes'} para conferir na lista de pagamentos. Confirme só depois de ver o dinheiro na conta.</p>`:''}
   ${dono?`<form id="cfg"><h2>Ajustes (só você vê esta parte)</h2><p>O que você escrever em carro e nome aparece na página para quem tiver o link.</p><div class="f">
   <label>Vencimento da 1ª parcela<input type="date" id="inicio" value="${esc(s.inicio)}"></label>
   <label>Carro (opcional)<input id="carro" maxlength="50" value="${esc(s.carro)}"></label>
@@ -91,8 +121,9 @@ function draw(){
   <p>${ok} de ${s.n} ${ok===1?'paga':'pagas'}</p></div>
   <div class="dots" role="img" aria-label="${ok} de ${s.n} parcelas pagas">${ns.map(i=>`<i class="${s.pagos[i]?'on':i===prox?'next':''}">${i}</i>`).join('')}</div></section>
   <section class="kpis"><div><span>Já pago</span><b>${rs(pago)}</b></div><div><span>Falta pagar</span><b>${rs(total-pago)}</b></div>
-  <div><span>Próxima parcela</span><b>${!prox?'Nenhuma':s.inicio?br(vence(prox)):prox+'ª de '+s.n}</b></div></section>
-  <h2>Pagamentos</h2><ul>${linha('e','Entrada',s.entrada,'',!ent)}${ns.map(i=>linha(i,'Parcela '+i,s.parcela,vence(i),ent&&i===prox)).join('')}</ul>
+  <div><span>Próxima parcela</span><b>${!prox?(falta?'Em conferência':'Nenhuma'):s.inicio?br(vence(prox)):prox+'ª de '+s.n}</b></div></section>
+  ${garantia()}
+  <h2>Pagamentos</h2><ul>${linha('e',s.entrada,'',!ent)}${ns.map(i=>linha(i,s.parcela,vence(i),(ent||pend('e'))&&i===prox)).join('')}</ul>
   <div class="bar" role="status" id="bar"><span id="msg"></span><button type="button" id="desc">Descartar</button><button type="button" class="go" id="salvar">Salvar</button></div>`;
   barra(); if(foco)$(foco)?.focus();
 }
@@ -116,19 +147,53 @@ async function salvar(){
 $('app').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||salvando)return;
   if(b.id==='salvar')return void salvar();
+  const a=b.dataset.a, k=b.dataset.k;
+  if(a==='c')return abrir(k);
+  if(a==='r')return void recusar(k);
+  if(a==='copiar')return void navigator.clipboard.writeText(location.origin).then(()=>b.textContent='Copiado',()=>b.textContent='Copie o endereço ao lado');
   msg='';
   if(b.id==='desc')s=structuredClone(base);
-  else{const k=b.dataset.k;if(s.pagos[k])delete s.pagos[k];else s.pagos[k]=iso(new Date())}
+  else if(a==='entregue')s.entrega=iso(new Date());
+  else if(a==='desentrega')s.entrega='';
+  else if(a==='b'){if(s.pagos[k])delete s.pagos[k];else s.pagos[k]=pend(k)?envios[k].data:iso(new Date())}
   draw();
 });
 $('app').addEventListener('input',e=>{ if(['carro','nome'].includes(e.target.id)&&!salvando){s[e.target.id]=e.target.value;msg='';barra()} });
 $('app').addEventListener('focusout',e=>{
   const t=e.target;if(salvando||t.type!=='date')return;
-  if(t.id==='inicio'){if(t.value===s.inicio)return;s.inicio=t.value}
+  if(t.id==='inicio'||t.id==='entrega'){if(t.value===s[t.id])return;s[t.id]=t.value}
   else{if(!t.value||t.value===s.pagos[t.dataset.dia])return;s.pagos[t.dataset.dia]=t.value}
   msg='';setTimeout(draw,0);
 });
 $('app').addEventListener('submit',e=>e.preventDefault());
+async function recusar(k){
+  if(!confirm('Recusar o comprovante da '+nomeDe(k)+'? O arquivo será apagado e ela poderá enviar outro.'))return;
+  try{
+    const r=await fetch('/api/recusar/'+k,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    if(r.ok){envios[k]={recusado:true};msg='Comprovante recusado.'}else msg=(await r.json()).erro;
+  }catch{msg='Sem conexão. Tente de novo.'}
+  draw();
+}
+let alvo;
+function abrir(k){
+  alvo=k;$('env').reset();$('ct').textContent='Paguei: '+nomeDe(k);$('cm').textContent='';
+  $('cd').value=$('cd').max=iso(new Date());$('campos').hidden=false;$('enviar').hidden=false;$('fechar').textContent='Cancelar';
+  $('dlg').showModal();
+}
+$('fechar').addEventListener('click',()=>$('dlg').close());
+$('env').addEventListener('submit',async e=>{
+  e.preventDefault();const f=$('cf').files[0], m=$('cm');
+  if(!f){m.textContent='Escolha a foto ou o PDF do comprovante.';return}
+  if(f.size>10*1024*1024){m.textContent='Arquivo muito grande. O limite é 10 MB.';return}
+  const data=$('cd').value;$('enviar').disabled=$('fechar').disabled=true;m.textContent='Enviando...';
+  try{
+    const r=await fetch('/api/comprovante/'+alvo+'?data='+data,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f});
+    if(r.ok){envios[alvo]={data};draw();m.textContent='Comprovante enviado. A parcela aparece como paga depois da conferência.';$('campos').hidden=true;$('enviar').hidden=true;$('fechar').textContent='Fechar'}
+    else m.textContent=(await r.json()).erro;
+  }catch{m.textContent='Não enviou. Verifique a internet e tente de novo.'}
+  $('enviar').disabled=$('fechar').disabled=false;
+});
+$('dlg').addEventListener('cancel',e=>{if($('enviar').disabled)e.preventDefault()});
 draw();
 addEventListener('beforeunload',e=>{if(dono&&mudou()&&!salvando)e.preventDefault()});
 }

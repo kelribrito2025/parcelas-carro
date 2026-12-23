@@ -1,7 +1,9 @@
 # Parcelas do carro
 
-- `/`: página pública, só para acompanhar.
-- `/admin`: pede a senha e permite marcar os pagamentos.
+- `/`: página pública. A compradora acompanha as parcelas e a garantia e envia comprovantes.
+- `/admin`: pede a senha. Marca pagamentos, confere comprovantes e marca a entrega do carro (início da garantia de 90 dias).
+
+Os comprovantes ficam no volume e só abrem com a senha.
 
 ## Colocar no Railway
 
