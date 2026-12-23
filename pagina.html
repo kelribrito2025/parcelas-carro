@@ -19,7 +19,7 @@ header p{color:var(--muted);margin-top:8px}
 .hero{background:var(--blue);color:#fff;border-radius:24px;padding:32px;margin:24px 0 16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:32px;align-items:center}
 .big{display:flex;align-items:center;gap:14px;font-size:22px;font-weight:300}
 .big span{line-height:1.2}.big b{font-size:112px;line-height:.95;font-weight:300;letter-spacing:-6px;font-variant-numeric:tabular-nums}
-.hero p{margin-top:12px}
+.hero p{margin-top:12px}.hero p+p{margin-top:2px}
 .dots{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:8px}
 .dots i{aspect-ratio:1;display:grid;place-items:center;border-radius:12px;font-style:normal;font-size:15px;font-weight:500;box-shadow:inset 0 0 0 1px rgba(255,255,255,.5)}
 .dots .on{background:#fff;color:#1f58e0}.dots .next{box-shadow:inset 0 0 0 2.5px #fff}
@@ -37,7 +37,7 @@ li.largo>.ac{grid-column:2/-1;margin-top:8px}
 li b{font-weight:500;display:block}li small{font-size:13.5px;color:var(--muted)}
 .val{font-variant-numeric:tabular-nums;white-space:nowrap}
 .tag{justify-self:end;border-radius:8px;padding:3px 9px;font-size:13px;font-weight:500;background:var(--card);color:var(--ink2);white-space:nowrap}
-.tag.ok{background:var(--oksoft);color:var(--ok)}.tag.next{background:var(--soft);color:var(--link)}.tag.bad{background:var(--badsoft);color:var(--bad)}
+.tag.ok{background:var(--oksoft);color:var(--ok)}.tag.next{background:var(--soft);color:var(--link)}.tag.wait{background:light-dark(#fff4e2,#453620);color:light-dark(#b54708,#f6c983)}.tag.bad{background:var(--badsoft);color:var(--bad)}
 button{font:600 14px Geist,system-ui,sans-serif;border-radius:999px;min-height:44px;padding:8px 18px;border:1px solid var(--input);background:var(--surface);color:var(--ink);cursor:pointer}
 button.go{background:var(--blue);border-color:var(--blue);color:#fff}button:disabled{opacity:.6;cursor:default}
 :focus-visible{outline:2px solid var(--link);outline-offset:2px}
@@ -117,13 +117,14 @@ const pend=k=>!s.pagos[k]&&envios[k]&&!envios[k].recusado;
 const nomeDe=k=>k==='e'?'Entrada':'Parcela '+k;
 function linha(k,valor,data,prox){
   const nome=nomeDe(k), pg=s.pagos[k], pd=pend(k), rec=!pg&&envios[k]?.recusado, atras=!pg&&data&&data<iso(new Date());
-  const tag=pg?['ok','Paga']:pd?['next','Em conferência']:atras?['bad','Vencida']:prox?['next','Próxima']:['','A pagar'];
+  const rasc=pg&&base.pagos[k]!==pg; // marcada, mas ainda não salva
+  const tag=rasc?['wait','Falta salvar']:pg?['ok','Paga']:pd?['next','Em conferência']:atras?['bad','Vencida']:prox?['next','Próxima']:['','A pagar'];
   const sub=pg?'Paga em '+br(pg):pd?'Comprovante enviado, pago em '+br(envios[k].data):(rec?'Comprovante recusado, envie de novo. ':'')+(data?'Vence em '+br(data):'');
   const bt=(id,txt,go)=>`<button type="button" id="${id}-${k}" data-a="${id}" data-k="${k}" class="${go?'go':''}" aria-label="${txt}: ${nome}">${txt}</button>`;
   const ver=envios[k]&&!envios[k].recusado?`<a class="bt" href="/admin/comprovante/${k}" target="_blank" rel="noopener" aria-label="Ver comprovante: ${nome}">Ver comprovante</a>`:'';
   const acoes=dono?(pg?ver+(fixo(k)?'':bt('b','Desfazer')):pd?ver+bt('r','Recusar')+bt('b','Confirmar',1):bt('b','Marcar paga')):pg||pd?'':bt('c','Já paguei',prox||atras);
-  const no=pg?'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg>':k==='e'?'E':k;
-  return `<li style="--i:${k==='e'?0:k}" class="${pg?'pg':''} ${pd?'pd':''} ${ver?'largo':''} ${novos.has(String(k))?'novo':''}"><span class="no ${tag[0]}" aria-hidden="true">${no}</span><div class="oq"><b>${nome}</b>${pg&&dono&&!fixo(k)?`<input type="date" id="d-${k}" data-dia="${k}" value="${esc(pg)}" aria-label="Data do pagamento: ${nome}">`:sub?`<small>${esc(sub)}</small>`:''}</div>
+  const no=pg&&!rasc?'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg>':k==='e'?'E':k;
+  return `<li style="--i:${k==='e'?0:k}" class="${pg&&!rasc?'pg':''} ${pd?'pd':''} ${ver?'largo':''} ${novos.has(String(k))?'novo':''}"><span class="no ${tag[0]}" aria-hidden="true">${no}</span><div class="oq"><b>${nome}</b>${pg&&dono&&!fixo(k)?`<input type="date" id="d-${k}" data-dia="${k}" value="${esc(pg)}" aria-label="Data do pagamento: ${nome}">`:sub?`<small>${esc(sub)}</small>`:''}</div>
   <span class="val">${rs(valor)}</span><span class="tag ${tag[0]}">${tag[1]}</span>${acoes?`<div class="ac">${acoes}</div>`:''}</li>`;
 }
 const DIAS=90, soma=(d,n)=>{const [a,m,x]=d.split('-').map(Number);return iso(new Date(a,m-1,x+n))};
@@ -163,7 +164,7 @@ function festa(){
 function draw(mudaram=[]){
   novos=new Set(mudaram.map(String));
   const foco=document.activeElement?.id, ns=Array.from({length:s.n},(_,i)=>i+1);
-  const ok=ns.filter(i=>s.pagos[i]).length, falta=s.n-ok, prox=ns.find(i=>!s.pagos[i]&&!pend(i)), conf=['e',...ns].filter(pend).length, ent=!!s.pagos.e;
+  const ok=ns.filter(i=>base.pagos[i]).length, confP=ns.filter(pend).length, falta=s.n-ok, prox=ns.find(i=>!s.pagos[i]&&!pend(i)), conf=['e',...ns].filter(pend).length, ent=!!base.pagos.e;
   const total=s.entrada+s.n*s.parcela, pago=(ent?s.entrada:0)+ok*s.parcela;
   $('app').className=primeira?'own entra':'own';
   $('app').innerHTML=`<header><h1>${s.carro?esc(s.carro):'Parcelas do carro'}</h1>
@@ -176,8 +177,8 @@ function draw(mudaram=[]){
   <label>Carro (opcional)<input id="carro" maxlength="50" value="${esc(s.carro)}"></label>
   <label>Nome da compradora (opcional)<input id="nome" maxlength="50" value="${esc(s.nome)}"></label></div></form>`:''}
   <section class="hero"><div>${falta?`<div class="big"><b id="nf">${falta}</b><span>${falta>1?'parcelas<br>faltando':'parcela<br>faltando'}</span></div>`:`<div class="big"><span style="font-size:40px;line-height:1.1">${ent?'Tudo pago':'Parcelas pagas'}</span></div>`}
-  <p>${ok} de ${s.n} ${ok===1?'paga':'pagas'}</p></div>
-  <div class="dots" role="img" aria-label="${ok} de ${s.n} parcelas pagas">${ns.map(i=>`<i style="--i:${i}" class="${s.pagos[i]?'on':i===prox?'next':''} ${novos.has(String(i))&&s.pagos[i]?'novo':''}">${i}</i>`).join('')}</div></section>
+  <p>${ok} de ${s.n} parcelas pagas${confP?`, ${confP} em conferência`:''}</p><p>${ent?'Entrada paga':pend('e')?'Entrada em conferência':'Entrada a pagar'}</p></div>
+  <div class="dots" role="img" aria-label="${ok} de ${s.n} parcelas pagas">${ns.map(i=>`<i style="--i:${i}" class="${base.pagos[i]?'on':i===prox?'next':''} ${novos.has(String(i))&&base.pagos[i]?'novo':''}">${i}</i>`).join('')}</div></section>
   <section class="kpis"><div><span>Já pago</span><b id="kp">${rs(pago)}</b></div><div><span>Falta pagar</span><b id="kf">${rs(total-pago)}</b></div>
   <div><span>Próxima parcela</span><b>${!prox?(falta?'Em conferência':'Nenhuma'):s.inicio?br(vence(prox)):prox+'ª de '+s.n}</b></div></section>
   ${garantia()}
@@ -190,7 +191,8 @@ function draw(mudaram=[]){
 }
 function barra(){
   $('bar').hidden=!dono||!(mudou()||msg);
-  $('msg').textContent=msg||'Você tem alterações não salvas.';
+  const falta=Object.keys(s.pagos).filter(k=>base.pagos[k]!==s.pagos[k]).map(nomeDe);
+  $('msg').textContent=msg||(falta.length?'Falta salvar: '+falta.join(', ')+'. Só vale depois de tocar em Salvar.':'Você tem alterações não salvas.');
   $('salvar').disabled=$('desc').disabled=salvando; $('salvar').textContent=salvando?'Salvando...':'Salvar';
 }
 async function salvar(){
