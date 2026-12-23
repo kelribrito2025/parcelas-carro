@@ -21,8 +21,8 @@ const CHAVE = fs.readFileSync(ARQ_CHAVE, 'utf8') + SENHA;
 
 // Pagamento salvo não pode ser desfeito nem alterado. Só para corrigir erro ou apagar testes: LIBERAR_CORRECAO=sim.
 const CORRECAO = process.env.LIBERAR_CORRECAO === 'sim';
-// descMes: desconto em reais por mês adiantado, em cada parcela (1% de R$ 2.500).
-const FIXO = { entrada: 10000, parcela: 2500, n: 18, descMes: 25 };
+// descMes: desconto em reais por mês adiantado, em cada parcela (2% de R$ 2.500).
+const FIXO = { entrada: 10000, parcela: 2500, n: 18, descMes: 50 };
 const hojeBR = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 // vencimento e meses: a mesma conta existe em pagina.html; mude nos dois lugares.
 const vence = (inicio, k) => {
