@@ -63,6 +63,12 @@ dialog form{background:none;margin:0;padding:0}dialog label{display:block;margin
 li{grid-template-columns:34px minmax(0,1fr) auto;gap:2px 12px;--m:34px}.no{width:34px;height:34px;font-size:13px;grid-row:1/3;align-self:start;margin-top:3px}.oq{grid-column:2}.val{grid-column:3;justify-self:end;align-self:start}
 .tag{grid-column:2;grid-row:2;justify-self:start;margin-top:4px}li>.ac,li.largo>.ac{grid-column:3;grid-row:2;margin-top:4px}li.largo>.ac{grid-column:2/-1;grid-row:3;justify-content:flex-start;margin-top:8px}.gar{grid-template-columns:minmax(0,1fr)!important;gap:10px!important;padding:18px!important}.bar span{flex-basis:100%}.bar button{flex:1}}
 
+.adi{background:var(--card);margin-top:-16px}
+#esc{margin-top:16px;max-height:min(300px,38vh);overflow-y:auto;border:1px solid var(--line);border-radius:16px}
+dialog .op{display:flex;align-items:center;gap:12px;margin:0;padding:9px 14px;min-height:48px;border-top:1px solid var(--line);cursor:pointer}.op:first-child{border-top:0}
+.op input{width:22px;height:22px;min-height:0;margin:0;flex:none;accent-color:var(--blue)}.op span:nth-child(2){flex:1}.op small,#tot small{display:block;font-size:13px;font-weight:400;color:var(--muted)}.op .val{text-align:right}
+#esc p{padding:0 14px}#tot{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--soft);border-radius:16px;padding:12px 16px;margin-top:12px}#tot b{font-size:26px;font-weight:300;letter-spacing:-.8px;white-space:nowrap}
+li input+small{display:block;margin-top:4px}
 /* animações: só em quem mudou (li.novo) e na abertura da página (.entra) */
 button,.bt{transition:transform .12s,background-color .2s}button:active:not(:disabled),.bt:active{transform:scale(.95)}
 @keyframes sobe{from{opacity:0;transform:translateY(14px)}}
@@ -91,6 +97,7 @@ dialog[open]{animation:sobe .3s cubic-bezier(.2,.7,.2,1)}
 </style></head><body>
 <main id="app"></main>
 <dialog id="dlg" aria-labelledby="ct"><form id="env" novalidate><h2 id="ct"></h2><div id="campos">
+<div id="esc"></div><div id="tot" aria-live="polite"></div>
 <label for="cd">Data do pagamento</label><input type="date" id="cd">
 <label for="cf">Comprovante (foto ou PDF, até 10 MB)</label><input type="file" id="cf" accept="image/jpeg,image/png,image/webp,application/pdf"></div>
 <div id="prog" hidden><i></i></div><div class="feito" id="feito" hidden aria-hidden="true"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
@@ -110,6 +117,16 @@ const vence=i=>{ // mesmo dia todo mês; se o mês for curto, usa o último dia
   const [a,m,d]=s.inicio.split('-').map(Number), ult=new Date(a,m-1+i,0).getDate();
   return iso(new Date(a,m-1+i-1,Math.min(d,ult)));
 };
+const meses = (de, ate) => { // meses completos entre duas datas
+  const [a, m, d] = de.split('-').map(Number), [x, y, z] = ate.split('-').map(Number);
+  const fimDoMes = z === new Date(x, y, 0).getDate();
+  return (x - a) * 12 + (y - m) - (z < d && !fimDoMes ? 1 : 0);
+};
+const atrasada=()=>Array.from({length:s.n},(_,i)=>i+1).some(i=>!s.pagos[i]&&!pend(i)&&vence(i)&&vence(i)<iso(new Date()));
+const descDe=(k,data)=>k==='e'||!s.inicio||!data||atrasada()?0:Math.min(s.n,Math.max(0,meses(data,vence(+k))))*s.descMes;
+const cheio=k=>k==='e'?s.entrada:s.parcela;
+const adiantaveis=data=>Array.from({length:s.n},(_,i)=>i+1).filter(i=>!s.pagos[i]&&!pend(i)&&descDe(i,data)>0);
+const grupoDe=k=>Object.keys(envios).filter(x=>pend(x)&&envios[x].grupo===envios[k].grupo);
 const mudou=()=>JSON.stringify(s)!==JSON.stringify(base);
 
 const fixo=k=>!!base.pagos[k]&&!correcao; // pagamento já salvo: não muda mais
@@ -119,13 +136,14 @@ function linha(k,valor,data,prox){
   const nome=nomeDe(k), pg=s.pagos[k], pd=pend(k), rec=!pg&&envios[k]?.recusado, atras=!pg&&data&&data<iso(new Date());
   const rasc=pg&&base.pagos[k]!==pg; // marcada, mas ainda não salva
   const tag=rasc?['wait','Falta salvar']:pg?['ok','Paga']:pd?['next','Em conferência']:atras?['bad','Vencida']:prox?['next','Próxima']:['','A pagar'];
-  const sub=pg?'Paga em '+br(pg):pd?'Comprovante enviado, pago em '+br(envios[k].data):(rec?'Comprovante recusado, envie de novo. ':'')+(data?'Vence em '+br(data):'');
+  const ds=pg?s.descontos[k]||0:pd?envios[k].desc||0:0, cds=ds?`, com ${rs(ds)} de desconto`:'';
+  const sub=pg?'Paga em '+br(pg)+cds:pd?'Comprovante enviado, pago em '+br(envios[k].data)+cds:(rec?'Comprovante recusado, envie de novo. ':'')+(data?'Vence em '+br(data):'');
   const bt=(id,txt,go)=>`<button type="button" id="${id}-${k}" data-a="${id}" data-k="${k}" class="${go?'go':''}" aria-label="${txt}: ${nome}">${txt}</button>`;
   const ver=envios[k]&&!envios[k].recusado?`<a class="bt" href="/admin/comprovante/${k}" target="_blank" rel="noopener" aria-label="Ver comprovante: ${nome}">Ver comprovante</a>`:'';
   const acoes=dono?(pg?ver+(fixo(k)?'':bt('b','Desfazer')):pd?ver+bt('r','Recusar')+bt('b','Confirmar',1):bt('b','Marcar paga')):pg||pd?'':bt('c','Já paguei',prox||atras);
   const no=pg&&!rasc?'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg>':k==='e'?'E':k;
-  return `<li style="--i:${k==='e'?0:k}" class="${pg&&!rasc?'pg':''} ${pd?'pd':''} ${ver?'largo':''} ${novos.has(String(k))?'novo':''}"><span class="no ${tag[0]}" aria-hidden="true">${no}</span><div class="oq"><b>${nome}</b>${pg&&dono&&!fixo(k)?`<input type="date" id="d-${k}" data-dia="${k}" value="${esc(pg)}" aria-label="Data do pagamento: ${nome}">`:sub?`<small>${esc(sub)}</small>`:''}</div>
-  <span class="val">${rs(valor)}</span><span class="tag ${tag[0]}">${tag[1]}</span>${acoes?`<div class="ac">${acoes}</div>`:''}</li>`;
+  return `<li style="--i:${k==='e'?0:k}" class="${pg&&!rasc?'pg':''} ${pd?'pd':''} ${ver?'largo':''} ${novos.has(String(k))?'novo':''}"><span class="no ${tag[0]}" aria-hidden="true">${no}</span><div class="oq"><b>${nome}</b>${pg&&dono&&!fixo(k)?`<input type="date" id="d-${k}" data-dia="${k}" value="${esc(pg)}" aria-label="Data do pagamento: ${nome}">${ds?`<small>Desconto de ${rs(ds)}</small>`:''}`:sub?`<small>${esc(sub)}</small>`:''}</div>
+  <span class="val">${rs(valor-ds)}</span><span class="tag ${tag[0]}">${tag[1]}</span>${acoes?`<div class="ac">${acoes}</div>`:''}</li>`;
 }
 const DIAS=90, soma=(d,n)=>{const [a,m,x]=d.split('-').map(Number);return iso(new Date(a,m-1,x+n))};
 const entre=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5);
@@ -138,6 +156,14 @@ function garantia(){
   return `<section class="gar"><div><h2>Garantia</h2><b>${n}</b></div><div><p>Garantia incondicional de ${DIAS} dias. Cobre motor, câmbio e demais itens do carro.</p><p>${t}</p>
   ${!dono?'':s.entrega?`<div class="ac"><label>Data da entrega<input type="date" id="entrega" value="${esc(s.entrega)}"></label><button type="button" id="desentrega" data-a="desentrega">Desfazer entrega</button></div>`:
   `<div class="ac"><button type="button" class="go" id="entregue" data-a="entregue">Marcar carro como entregue</button></div>`}</div></section>`;
+}
+function adiantar(){
+  if(!s.inicio)return dono?'<p class="aviso alerta">Preencha o vencimento da 1ª parcela em Ajustes para liberar o adiantamento com desconto.</p>':'';
+  const hoje=iso(new Date()), l=adiantaveis(hoje), eco=l.reduce((t,k)=>t+descDe(k,hoje),0);
+  const atr=atrasada();if(!l.length&&!atr)return '';
+  return `<section class="gar adi"><div><h2>Adiantar parcelas</h2><b>${rs(s.descMes)} por mês</b></div><div><p>É o desconto em cada parcela, para cada mês adiantado.</p>
+  <p>${atr?'Há parcela vencida. O desconto volta quando ela for paga.':`Adiantando ${l.length===1?'a parcela disponível':'as '+l.length+' parcelas disponíveis'} hoje, o desconto é de ${rs(eco)}.`}</p>
+  ${dono||atr?'':'<div class="ac"><button type="button" class="go" id="adiantar" data-a="adiantar">Escolher parcelas</button></div>'}</div></section>`;
 }
 const calmo=matchMedia('(prefers-reduced-motion:reduce)').matches;
 let novos=new Set(), primeira=true, antes={};
@@ -165,10 +191,11 @@ function draw(mudaram=[]){
   novos=new Set(mudaram.map(String));
   const foco=document.activeElement?.id, ns=Array.from({length:s.n},(_,i)=>i+1);
   const ok=ns.filter(i=>base.pagos[i]).length, confP=ns.filter(pend).length, falta=s.n-ok, prox=ns.find(i=>!s.pagos[i]&&!pend(i)), conf=['e',...ns].filter(pend).length, ent=!!base.pagos.e;
-  const total=s.entrada+s.n*s.parcela, pago=(ent?s.entrada:0)+ok*s.parcela;
+  const total=s.entrada+s.n*s.parcela, desc=ns.reduce((t,i)=>t+(base.pagos[i]?base.descontos[i]||0:0),0);
+  const bruto=(ent?s.entrada:0)+ok*s.parcela, pago=bruto-desc, resta=total-bruto;
   $('app').className=primeira?'own entra':'own';
   $('app').innerHTML=`<header><h1>${s.carro?esc(s.carro):'Parcelas do carro'}</h1>
-  <p>${s.nome?'Compradora: '+esc(s.nome)+'. ':''}Entrada de ${rs(s.entrada)} e ${s.n} parcelas de ${rs(s.parcela)}. Total ${rs(total)}.</p></header>
+  <p>${s.nome?'Compradora: '+esc(s.nome)+'. ':''}Entrada de ${rs(s.entrada)} e ${s.n} parcelas de ${rs(s.parcela)}. Total ${rs(total)}.${desc?` Desconto por adiantamento: ${rs(desc)}.`:''}</p></header>
   ${dono?`<div class="aviso"><span>Link da compradora: <b>${esc(location.origin)}</b></span><button type="button" id="copiar" data-a="copiar">Copiar link</button></div>`:''}
   ${dono&&correcao?'<p class="aviso alerta">Modo de correção ligado: pagamentos podem ser desfeitos. Apague LIBERAR_CORRECAO no Railway quando terminar.</p>':''}
   ${dono&&conf?`<p class="aviso alerta">${conf===1?'1 comprovante':conf+' comprovantes'} para conferir na lista de pagamentos. Confirme só depois de ver o dinheiro na conta.</p>`:''}
@@ -179,14 +206,14 @@ function draw(mudaram=[]){
   <section class="hero"><div>${falta?`<div class="big"><b id="nf">${falta}</b><span>${falta>1?'parcelas<br>faltando':'parcela<br>faltando'}</span></div>`:`<div class="big"><span style="font-size:40px;line-height:1.1">${ent?'Tudo pago':'Parcelas pagas'}</span></div>`}
   <p>${ok} de ${s.n} parcelas pagas${confP?`, ${confP} em conferência`:''}</p><p>${ent?'Entrada paga':pend('e')?'Entrada em conferência':'Entrada a pagar'}</p></div>
   <div class="dots" role="img" aria-label="${ok} de ${s.n} parcelas pagas">${ns.map(i=>`<i style="--i:${i}" class="${base.pagos[i]?'on':i===prox?'next':''} ${novos.has(String(i))&&base.pagos[i]?'novo':''}">${i}</i>`).join('')}</div></section>
-  <section class="kpis"><div><span>Já pago</span><b id="kp">${rs(pago)}</b></div><div><span>Falta pagar</span><b id="kf">${rs(total-pago)}</b></div>
+  <section class="kpis"><div><span>Já pago</span><b id="kp">${rs(pago)}</b></div><div><span>Falta pagar</span><b id="kf">${rs(resta)}</b></div>
   <div><span>Próxima parcela</span><b>${!prox?(falta?'Em conferência':'Nenhuma'):s.inicio?br(vence(prox)):prox+'ª de '+s.n}</b></div></section>
-  ${garantia()}
+  ${garantia()}${adiantar()}
   <h2>Pagamentos</h2><ul>${linha('e',s.entrada,'',!ent)}${ns.map(i=>linha(i,s.parcela,vence(i),(ent||pend('e'))&&i===prox)).join('')}</ul>
   <div class="bar" role="status" id="bar"><span id="msg"></span><button type="button" id="desc">Descartar</button><button type="button" class="go" id="salvar">Salvar</button></div>`;
   barra(); if(foco)$(foco)?.focus();
-  correr('nf',antes.falta??s.n,falta,String);correr('kp',antes.pago??0,pago,rs);correr('kf',total-(antes.pago??0),total-pago,rs);
-  antes={falta,pago};
+  correr('nf',antes.falta??s.n,falta,String);correr('kp',antes.pago??0,pago,rs);correr('kf',antes.resta??total,resta,rs);
+  antes={falta,pago,resta};
   if(primeira){primeira=false;setTimeout(()=>$('app').classList.remove('entra'),1600)}
 }
 function barra(){
@@ -197,7 +224,7 @@ function barra(){
 }
 async function salvar(){
   if(salvando||!mudou())return;
-  const novos=Object.keys(s.pagos).filter(k=>!base.pagos[k]).map(k=>nomeDe(k)+' (paga em '+br(s.pagos[k])+')');
+  const novos=Object.keys(s.pagos).filter(k=>!base.pagos[k]).map(k=>nomeDe(k)+': '+rs(cheio(k)-(s.descontos[k]||0))+', paga em '+br(s.pagos[k]));
   if(novos.length&&!correcao&&!confirm('Confirmar como paga?\n\n'+novos.join('\n')+'\n\nDepois de salvar não dá para desfazer nem mudar a data.'))return;
   salvando=true;msg='';barra();
   try{
@@ -214,13 +241,18 @@ $('app').addEventListener('click',e=>{
   if(b.id==='salvar')return void salvar();
   const a=b.dataset.a, k=b.dataset.k;
   if(a==='c')return abrir(k);
+  if(a==='adiantar')return abrir();
   if(a==='r')return void recusar(k);
   if(a==='copiar')return void navigator.clipboard.writeText(location.origin).then(()=>b.textContent='Copiado',()=>b.textContent='Copie o endereço ao lado');
   msg='';let mudou1=[];
   if(b.id==='desc')s=structuredClone(base);
   else if(a==='entregue')s.entrega=iso(new Date());
   else if(a==='desentrega')s.entrega='';
-  else if(a==='b'){if(fixo(k))return;if(s.pagos[k])delete s.pagos[k];else s.pagos[k]=pend(k)?envios[k].data:iso(new Date());mudou1=[k]}
+  else if(a==='b'){if(fixo(k))return;
+    if(s.pagos[k]){delete s.pagos[k];delete s.descontos[k];mudou1=[k]}
+    // um comprovante de várias parcelas confirma todas juntas
+    else if(pend(k)){mudou1=grupoDe(k);for(const x of mudou1){s.pagos[x]=envios[x].data;if(envios[x].desc)s.descontos[x]=envios[x].desc}}
+    else{s.pagos[k]=iso(new Date());mudou1=[k]}}
   draw(mudou1);
 });
 $('app').addEventListener('input',e=>{ if(['carro','nome'].includes(e.target.id)&&!salvando){s[e.target.id]=e.target.value;msg='';barra()} });
@@ -232,41 +264,62 @@ $('app').addEventListener('focusout',e=>{
 });
 $('app').addEventListener('submit',e=>e.preventDefault());
 async function recusar(k){
-  if(!confirm('Recusar o comprovante da '+nomeDe(k)+'? O arquivo será apagado e ela poderá enviar outro.'))return;
+  if(!confirm('Recusar o comprovante de '+grupoDe(k).map(nomeDe).join(', ')+'? O arquivo será apagado e ela poderá enviar outro.'))return;
   try{
     const r=await fetch('/api/recusar/'+k,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-    if(r.ok){envios[k]={recusado:true};msg='Comprovante recusado.'}else msg=(await r.json()).erro;
+    if(r.ok){for(const x of (await r.json()).grupo)envios[x]={recusado:true};msg='Comprovante recusado.'}else msg=(await r.json()).erro;
   }catch{msg='Sem conexão. Tente de novo.'}
   draw();
 }
 let alvo, enviou;
+let marcadas=new Set();
+const escolhidas=()=>alvo?[alvo]:[...marcadas].sort((a,b)=>a-b);
+const totalDe=ks=>ks.reduce((t,k)=>t+cheio(k)-descDe(k,$('cd').value),0);
+function lista(){ // parcelas que podem ser adiantadas na data escolhida
+  const data=$('cd').value;
+  if(!alvo){
+    const l=adiantaveis(data);marcadas=new Set([...marcadas].filter(k=>l.includes(k)));
+    $('esc').innerHTML=l.length?`<label class="op"><input type="checkbox" id="todas" ${marcadas.size===l.length?'checked':''}><span>Todas</span></label>`+
+      l.map(k=>`<label class="op"><input type="checkbox" id="op-${k}" data-op="${k}" ${marcadas.has(k)?'checked':''}><span>Parcela ${k}<small>Vence em ${br(vence(k))}</small></span><span class="val">${rs(s.parcela-descDe(k,data))}<small>${rs(descDe(k,data))} a menos</small></span></label>`).join(''):'<p>Nenhuma parcela pode ser adiantada nessa data.</p>';
+  }
+  const ks=escolhidas(), t=totalDe(ks), d=ks.reduce((x,k)=>x+cheio(k),0)-t;
+  $('tot').innerHTML=ks.length?`<span>${alvo?'Valor a pagar':ks.length===1?'1 parcela':ks.length+' parcelas'}${d?`<small>Desconto de ${rs(d)}</small>`:''}</span><b>${rs(t)}</b>`:'<span>Escolha as parcelas que quer adiantar.</span>';
+}
+$('esc').addEventListener('change',e=>{
+  if(e.target.id==='todas')marcadas=new Set(e.target.checked?adiantaveis($('cd').value):[]);
+  else{const k=+e.target.dataset.op;e.target.checked?marcadas.add(k):marcadas.delete(k)}
+  const f=e.target.id;lista();$(f)?.focus();$('cm').textContent='';
+});
+$('cd').addEventListener('change',lista);
 function abrir(k){
-  alvo=k;$('env').reset();$('feito').hidden=$('prog').hidden=true;$('ct').textContent='Paguei: '+nomeDe(k);$('cm').textContent='';
+  alvo=k;marcadas=new Set();$('esc').hidden=!!k;$('env').reset();$('feito').hidden=$('prog').hidden=true;$('ct').textContent=k?'Paguei: '+nomeDe(k):'Adiantar parcelas';$('cm').textContent='';
   $('cd').value=$('cd').max=iso(new Date());$('campos').hidden=false;$('enviar').hidden=false;$('fechar').textContent='Cancelar';
-  $('dlg').showModal();
+  lista();$('dlg').showModal();$('dlg').scrollTop=0;
 }
 $('fechar').addEventListener('click',()=>$('dlg').close());
 $('env').addEventListener('submit',async e=>{
   e.preventDefault();const f=$('cf').files[0], m=$('cm');
+  const ks=escolhidas();
+  if(!ks.length){m.textContent='Escolha pelo menos uma parcela.';return}
   if(!f){m.textContent='Escolha a foto ou o PDF do comprovante.';return}
   if(f.size>10*1024*1024){m.textContent='Arquivo muito grande. O limite é 10 MB.';return}
-  const data=$('cd').value;$('enviar').disabled=$('fechar').disabled=true;m.textContent='Enviando...';
+  const data=$('cd').value, total=totalDe(ks);$('enviar').disabled=$('fechar').disabled=true;m.textContent='Enviando...';
   const barrinha=$('prog').firstElementChild;barrinha.style.width='0';$('prog').hidden=false;
   try{
     const r=await new Promise((ok,erro)=>{
-      const x=new XMLHttpRequest();x.open('POST','/api/comprovante/'+alvo+'?data='+encodeURIComponent(data));
+      const x=new XMLHttpRequest();x.open('POST','/api/comprovante/'+ks.join('-')+'?data='+encodeURIComponent(data)+'&total='+total);
       x.setRequestHeader('Content-Type','application/octet-stream');
       x.upload.onprogress=e=>{if(e.lengthComputable)barrinha.style.width=e.loaded/e.total*100+'%'};
       x.onload=()=>ok(x);x.onerror=x.onabort=erro;x.send(f);
     });
-    if(r.status===200){envios[alvo]={data};$('campos').hidden=$('enviar').hidden=true;$('feito').hidden=false;m.textContent='Comprovante enviado! A parcela aparece como paga depois da conferência.';$('fechar').textContent='Fechar';enviou=alvo}
+    if(r.status===200){const ds=ks.map(k=>descDe(k,data));ks.forEach((k,i)=>envios[k]={data,desc:ds[i]});$('campos').hidden=$('enviar').hidden=true;$('feito').hidden=false;m.textContent='Comprovante enviado! '+(ks.length>1?'As parcelas aparecem como pagas':'A parcela aparece como paga')+' depois da conferência.';$('fechar').textContent='Fechar';enviou=ks}
     else{let t;try{t=JSON.parse(r.responseText).erro}catch{}m.textContent=t||'Não enviou. Tente de novo.'}
   }catch{m.textContent='Não enviou. Verifique a internet e tente de novo.'}
   $('prog').hidden=true;
   $('enviar').disabled=$('fechar').disabled=false;
 });
 // a linha do tempo só muda quando a janela fecha, para a animação ser vista
-$('dlg').addEventListener('close',()=>{if(enviou){draw([enviou]);enviou=null}});
+$('dlg').addEventListener('close',()=>{if(enviou){draw(enviou);enviou=null}});
 $('dlg').addEventListener('cancel',e=>{if($('enviar').disabled)e.preventDefault()});
 // comemora os pagamentos confirmados desde a última vez que este aparelho abriu a página
 let vistos=null;const CH=dono?'vistos-admin':'vistos', pagas=Object.keys(base.pagos);

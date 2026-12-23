@@ -16,3 +16,8 @@ Os comprovantes ficam no volume e só abrem com a senha.
 
 Pagamento salvo não pode ser desfeito nem alterado pela página. Para corrigir, crie no Railway a variável
 `LIBERAR_CORRECAO` com o valor `sim`, desfaça no `/admin`, salve e apague a variável.
+
+## Adiantamento
+
+Cada mês completo de antecedência dá R$ 25 (1%) de desconto na parcela. Não vale com parcela vencida em aberto.
+O desconto é calculado no envio do comprovante e fica gravado na confirmação. O valor está em `descMes`, em `server.js`.
