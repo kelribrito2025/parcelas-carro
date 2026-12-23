@@ -131,7 +131,8 @@ const descDe=(k,data)=>k==='e'||!s.inicio||!data||atrasada()?0:Math.min(s.n,Math
 // multa e juros por atraso na data do pagamento (mesma conta em server.js)
 function atraso(k,data){
   const v=k==='e'?'':vence(+k);if(!v||!data||data<=v)return {dias:0,multa:0,juros:0,t:0};
-  const dias=entre(v,data), t=Math.round((s.multa+s.jurosMes/30*dias)*100)/100;
+  const dias=entre(v,data);if(dias<=s.tolerancia)return {dias:0,multa:0,juros:0,t:0};
+  const t=Math.round((s.multa+s.jurosMes/30*dias)*100)/100;
   return {dias,multa:s.multa,juros:Math.round((t-s.multa)*100)/100,t};
 }
 const abertas=()=>Array.from({length:s.n},(_,i)=>i+1).filter(i=>!s.pagos[i]&&!pend(i));
@@ -151,7 +152,7 @@ function linha(k,valor,data,prox,pode){
   const tag=rasc?['wait','Falta salvar']:pg?['ok','Paga']:pd?['next','Em conferência']:atras?['bad','Vencida']:prox?['next','Próxima']:['','A pagar'];
   const ds=pg?s.descontos[k]||0:pd?envios[k].desc||0:0, at=atraso(k,iso(new Date())), en=pg?s.encargos[k]||0:pd?envios[k].enc||0:at.t;
   const cds=ds?`, com ${rs(ds)} de desconto`:(pg||pd)&&en?`, com ${rs(en)} de multa e juros`:'';
-  const sub=pg?'Paga em '+br(pg)+cds:pd?'Comprovante enviado, pago em '+br(envios[k].data)+cds:(rec?'Comprovante recusado, envie de novo. ':'')+(at.dias?`Venceu em ${br(data)}, ${at.dias} ${at.dias===1?'dia':'dias'} de atraso. Multa ${rs(at.multa)} + juros ${rs(at.juros)}`:data?'Vence em '+br(data):'');
+  const sub=pg?'Paga em '+br(pg)+cds:pd?'Comprovante enviado, pago em '+br(envios[k].data)+cds:(rec?'Comprovante recusado, envie de novo. ':'')+(at.dias?`Venceu em ${br(data)}, ${at.dias} ${at.dias===1?'dia':'dias'} de atraso. Multa ${rs(at.multa)} + juros ${rs(at.juros)}`:atras?`Venceu em ${br(data)}. Sem multa se pagar até ${br(soma(data,s.tolerancia))}`:data?'Vence em '+br(data):'');
   const bt=(id,txt,go)=>`<button type="button" id="${id}-${k}" data-a="${id}" data-k="${k}" class="${go?'go':''}" aria-label="${txt}: ${nome}">${txt}</button>`;
   const ver=envios[k]&&!envios[k].recusado?`<a class="bt" href="/admin/comprovante/${k}" target="_blank" rel="noopener" aria-label="Ver comprovante: ${nome}">Ver comprovante</a>`:'';
   const acoes=dono?(pg?ver+(fixo(k)?'':bt('b','Desfazer')):pd?ver+bt('r','Recusar')+bt('b','Confirmar',1):bt('b','Marcar paga')):pg||pd||!pode?'':bt('c','Pagar',prox||atras);
@@ -224,7 +225,7 @@ function draw(mudaram=[]){
   <section class="kpis"><div><span>Já pago</span><b id="kp">${rs(pago)}</b></div><div><span>Falta pagar</span><b id="kf">${rs(resta)}</b></div>
   <div><span>Próxima parcela</span><b>${!prox?(falta?'Em conferência':'Nenhuma'):s.inicio?br(vence(prox)):prox+'ª de '+s.n}</b></div></section>
   ${garantia()}${adiantar()}
-  <h2>Pagamentos</h2><p class="regra">Em caso de atraso: multa de 2% (${rs(s.multa)}) mais juros de 1% ao mês, contados por dia.${devendo?` <b>Multa e juros até hoje: ${rs(devendo)}.</b>`:''}</p><ul>${linha('e',s.entrada,'',!ent,true)}${ns.map(i=>linha(i,s.parcela,vence(i),(ent||pend('e'))&&i===prox,i===prox)).join('')}</ul>
+  <h2>Pagamentos</h2><p class="regra">Atraso de até ${s.tolerancia} dias não tem multa. Depois disso, multa de 2% (${rs(s.multa)}) mais juros de 1% ao mês, contados por dia desde o vencimento.${devendo?` <b>Multa e juros até hoje: ${rs(devendo)}.</b>`:''}</p><ul>${linha('e',s.entrada,'',!ent,true)}${ns.map(i=>linha(i,s.parcela,vence(i),(ent||pend('e'))&&i===prox,i===prox)).join('')}</ul>
   <div class="bar" role="status" id="bar"><span id="msg"></span><button type="button" id="desc">Descartar</button><button type="button" class="go" id="salvar">Salvar</button></div>`;
   barra(); if(foco)$(foco)?.focus();
   correr('nf',antes.falta??s.n,falta,String);correr('kp',antes.pago??0,pago,rs);correr('kf',antes.resta??total,resta,rs);

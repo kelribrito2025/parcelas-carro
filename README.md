@@ -26,4 +26,5 @@ O desconto é calculado no envio do comprovante e fica gravado na confirmação.
 ## Atraso
 
 Multa de 2% (R$ 50, uma vez) mais juros de 1% ao mês (R$ 25), contados por dia, por parcela vencida.
+Até 2 dias de atraso não há cobrança (`tolerancia`); do 3º em diante, a conta é desde o vencimento.
 Os valores estão em `multa` e `jurosMes`, em `server.js`.

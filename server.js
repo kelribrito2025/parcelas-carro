@@ -22,8 +22,9 @@ const CHAVE = fs.readFileSync(ARQ_CHAVE, 'utf8') + SENHA;
 // Pagamento salvo não pode ser desfeito nem alterado. Só para corrigir erro ou apagar testes: LIBERAR_CORRECAO=sim.
 const CORRECAO = process.env.LIBERAR_CORRECAO === 'sim';
 // Atraso: multa de 2% uma vez (R$ 50) e juros de 1% ao mês (R$ 25), contados por dia.
+// Até 2 dias de atraso não cobra nada; do 3º em diante, conta desde o vencimento.
 // descMes: desconto em reais por mês adiantado, em cada parcela (2% de R$ 2.500).
-const FIXO = { entrada: 10000, parcela: 2500, n: 18, descMes: 50, multa: 50, jurosMes: 25 };
+const FIXO = { entrada: 10000, parcela: 2500, n: 18, descMes: 50, multa: 50, jurosMes: 25, tolerancia: 2 };
 const hojeBR = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 // vencimento e meses: a mesma conta existe em pagina.html; mude nos dois lugares.
 const vence = (inicio, k) => {
@@ -43,6 +44,7 @@ function atraso(inicio, k, data) {
   const v = vence(inicio, k);
   if (!v || data <= v) return 0;
   const dias = Math.round((Date.parse(data) - Date.parse(v)) / 864e5);
+  if (dias <= FIXO.tolerancia) return 0;
   return Math.round((FIXO.multa + FIXO.jurosMes / 30 * dias) * 100) / 100;
 }
 const abertas = (d) => Array.from({ length: FIXO.n }, (_, i) => i + 1).filter((i) => !d.estado.pagos[i] && !(d.envios[i] && !d.envios[i].recusado));
