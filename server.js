@@ -75,7 +75,7 @@ function desconto(d, k, data) {
   }
   return Math.min(FIXO.n, Math.max(0, meses(data, v))) * FIXO.descMes;
 }
-const VAZIO = { rev: 0, estado: { carro: '', nome: '', inicio: '', entrega: '', pagos: {}, descontos: {}, encargos: {} }, envios: {} };
+const VAZIO = { rev: 0, estado: { carro: '', nome: '', pix: '', pixNome: '', inicio: '', entrega: '', pagos: {}, descontos: {}, encargos: {} }, envios: {} };
 // envios: pagamentos avisados pela compradora, por parcela: Pix { arq, tipo, data }, em espécie { especie: true, grupo, data }
 // ou { recusado: true }. Parcelas pagas juntas têm o mesmo arq ou grupo.
 const grupoDe = (v) => v.grupo || v.arq;
@@ -113,6 +113,8 @@ const dataOk = (d) => typeof d === 'string' && /^20\d\d-\d\d-\d\d$/.test(d) && !
 function validar(e) {
   if (!e || typeof e !== 'object' || !e.pagos || typeof e.pagos !== 'object') return null;
   if (typeof e.carro !== 'string' || typeof e.nome !== 'string' || e.carro.length > 50 || e.nome.length > 50) return null;
+  const pix = e.pix ?? '', pixNome = e.pixNome ?? '';
+  if (typeof pix !== 'string' || typeof pixNome !== 'string' || pix.length > 80 || pixNome.length > 60) return null;
   if (e.inicio !== '' && !dataOk(e.inicio)) return null;
   if (e.entrega !== '' && !dataOk(e.entrega)) return null;
   const pagos = {};
@@ -130,7 +132,7 @@ function validar(e) {
     if (!pagos[k] || typeof v !== 'number' || !(v > 0)) return null;
     encargos[k] = v;
   }
-  return { carro: e.carro, nome: e.nome, inicio: e.inicio, entrega: e.entrega, pagos, descontos, encargos };
+  return { carro: e.carro, nome: e.nome, pix: pix.trim(), pixNome: pixNome.trim(), inicio: e.inicio, entrega: e.entrega, pagos, descontos, encargos };
 }
 
 // Trava de tentativas de senha: 8 erros por endereço a cada 15 minutos.
@@ -201,7 +203,7 @@ const servidor = http.createServer(async (req, res) => {
       const copia = path.join(PASTA, 'antes-' + new Date().toISOString().replace(/[:.]/g, '-'));
       fs.mkdirSync(copia);
       if (fs.existsSync(ARQ)) fs.copyFileSync(ARQ, path.join(copia, 'parcelas.json'));
-      gravar(ARQ, JSON.stringify({ ...VAZIO, rev: d.rev + 1 }));
+      gravar(ARQ, JSON.stringify({ ...VAZIO, estado: { ...VAZIO.estado, pix: d.estado.pix, pixNome: d.estado.pixNome }, rev: d.rev + 1 }));
       fs.renameSync(PASTA_COMP, path.join(copia, 'comprovantes'));
       fs.mkdirSync(PASTA_COMP);
       return json(200, { ok: true });

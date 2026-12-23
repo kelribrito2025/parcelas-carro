@@ -37,3 +37,7 @@ volta para a dívida, em "Desconto perdido". Vale só para antecipações feitas
 ## Começar do zero
 
 Com `LIBERAR_CORRECAO` igual a `sim`, o `/admin` mostra o botão "Zerar tudo". Os dados antigos ficam no volume, em `antes-<data>`.
+
+## Chave Pix
+
+Preenchida em Ajustes, no `/admin`, e guardada no volume (não fica no código). Aparece para a compradora quando ela escolhe Pix.

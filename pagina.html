@@ -72,6 +72,7 @@ dialog #av{margin:12px 0 0;padding:12px 14px;border-radius:14px;font-size:14px;b
 dialog #qf{margin:16px 0 8px;font-size:14px;font-weight:500}#fm{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 dialog #fm label{display:flex;align-items:center;gap:10px;margin:0;min-height:50px;padding:8px 14px;border:1px solid var(--input);border-radius:14px;font-size:15px;cursor:pointer}
 #fm label:has(:checked){border-color:var(--blue);background:var(--soft);box-shadow:inset 0 0 0 1px var(--blue)}#fm input{width:20px;height:20px;min-height:0;margin:0;flex:none;accent-color:var(--blue)}
+#cx{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:16px}#cx b{display:block;font-weight:500;overflow-wrap:anywhere;user-select:all}#cx small{display:block;font-size:13px;color:var(--muted);overflow-wrap:anywhere}#cx button{flex:none}
 dialog #como{margin:14px 0 0;color:var(--ink2);font-size:14px}
 li input+small{display:block;margin-top:4px}
 @media(max-width:380px){#esc div{gap:6px}#menos,#mais{width:46px;height:46px}#todas{flex:none}}
@@ -105,7 +106,8 @@ dialog[open]{animation:sobe .3s cubic-bezier(.2,.7,.2,1)}
 <dialog id="dlg" aria-labelledby="ct"><form id="env" novalidate><h2 id="ct"></h2><div id="campos">
 <div id="esc"><p id="qt">Quantas parcelas quer antecipar?</p><div role="group" aria-labelledby="qt"><button type="button" id="menos" aria-label="Menos uma parcela">−</button><output id="n" aria-live="polite">1</output><button type="button" id="mais" aria-label="Mais uma parcela">+</button><button type="button" id="todas">Todas</button></div><p id="av" role="status"></p></div><div id="tot" aria-live="polite"></div>
 <p id="qf">Como vai ser o pagamento?</p><div id="fm" role="radiogroup" aria-labelledby="qf"><label><input type="radio" name="forma" id="f-pix" value="pix">Pix</label><label><input type="radio" name="forma" id="f-esp" value="especie">Em espécie</label></div>
-<div id="det" hidden><p id="como"></p>
+<div id="det" hidden><div id="cx" hidden><div><small>Chave Pix</small><b id="ch"></b><small id="tit"></small></div><button type="button" id="cpix">Copiar</button></div>
+<p id="como"></p>
 <label for="cd">Data do pagamento</label><input type="date" id="cd">
 <div id="anexo"><label for="cf">Comprovante (foto ou PDF, até 10 MB)</label><input type="file" id="cf" accept="image/jpeg,image/png,image/webp,application/pdf"></div></div></div>
 <div id="prog" hidden><i></i></div><div class="feito" id="feito" hidden aria-hidden="true"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
@@ -246,10 +248,12 @@ function draw(mudaram=[]){
   ${dono?`<div class="aviso"><span>Link da compradora: <b>${esc(location.origin)}</b></span><button type="button" id="copiar" data-a="copiar">Copiar link</button></div>`:''}
   ${dono&&correcao?'<div class="aviso alerta"><span>Modo de correção ligado: pagamentos podem ser desfeitos. Apague LIBERAR_CORRECAO no Railway quando terminar.</span><button type="button" id="zerar" data-a="zerar">Zerar tudo</button></div>':''}
   ${dono&&conf?`<p class="aviso alerta">${conf===1?'1 pagamento':conf+' pagamentos'} para conferir na lista. Confirme só depois de receber o dinheiro, na conta ou em mãos.</p>`:''}
-  ${dono?`<form id="cfg"><h2>Ajustes (só você vê esta parte)</h2><p>O que você escrever em carro e nome aparece na página para quem tiver o link.</p><div class="f">
+  ${dono?`<form id="cfg"><h2>Ajustes (só você vê esta parte)</h2><p>Carro, nome e chave Pix aparecem na página para quem tiver o link.</p><div class="f">
   <label>Vencimento da 1ª parcela<input type="date" id="inicio" value="${esc(s.inicio)}"></label>
   <label>Carro (opcional)<input id="carro" maxlength="50" value="${esc(s.carro)}"></label>
-  <label>Nome da compradora (opcional)<input id="nome" maxlength="50" value="${esc(s.nome)}"></label></div></form>`:''}
+  <label>Nome da compradora (opcional)<input id="nome" maxlength="50" value="${esc(s.nome)}"></label>
+  <label>Chave Pix para receber<input id="pix" maxlength="80" autocomplete="off" value="${esc(s.pix)}"></label>
+  <label>Nome do titular do Pix<input id="pixNome" maxlength="60" autocomplete="off" value="${esc(s.pixNome)}"></label></div></form>`:''}
   <section class="hero"><div>${falta?`<div class="big"><b id="nf">${falta}</b><span>${falta>1?'parcelas<br>faltando':'parcela<br>faltando'}</span></div>`:`<div class="big"><span style="font-size:40px;line-height:1.1">${ent&&dt===dp?'Tudo pago':'Parcelas pagas'}</span></div>`}
   <p>${ok} de ${s.n} parcelas pagas${confP?`, ${confP} em conferência`:''}</p><p>${ent?'Entrada paga':pend('e')?'Entrada em conferência':'Entrada a pagar'}</p></div>
   <div class="dots" role="img" aria-label="${ok} de ${s.n} parcelas pagas">${ns.map(i=>`<i style="--i:${i}" class="${base.pagos[i]?'on':i===prox?'next':''} ${novos.has(String(i))&&base.pagos[i]?'novo':''}">${i}</i>`).join('')}</div></section>
@@ -303,7 +307,7 @@ $('app').addEventListener('click',e=>{
     else{for(const x of l)s.pagos[x]=iso(new Date());mudou1=l}}
   draw(mudou1);
 });
-$('app').addEventListener('input',e=>{ if(['carro','nome'].includes(e.target.id)&&!salvando){s[e.target.id]=e.target.value;msg='';barra()} });
+$('app').addEventListener('input',e=>{ if(['carro','nome','pix','pixNome'].includes(e.target.id)&&!salvando){s[e.target.id]=e.target.value;msg='';barra()} });
 $('app').addEventListener('focusout',e=>{
   const t=e.target;if(salvando||t.type!=='date')return;
   if(t.id==='inicio'||t.id==='entrega'){if(t.value===s[t.id])return;s[t.id]=t.value}
@@ -312,7 +316,7 @@ $('app').addEventListener('focusout',e=>{
 });
 $('app').addEventListener('submit',e=>e.preventDefault());
 async function zerar(){
-  if(!confirm('Zerar tudo e começar do zero?\n\nSaem da página: pagamentos, comprovantes, entrega do carro, vencimento, carro e nome.'))return;
+  if(!confirm('Zerar tudo e começar do zero?\n\nSaem da página: pagamentos, comprovantes, entrega do carro, vencimento, carro e nome. A chave Pix continua.'))return;
   try{
     const r=await fetch('/api/zerar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rev})});
     if(r.ok){salvando=true;location.reload();return}
@@ -360,10 +364,15 @@ $('cd').addEventListener('change',lista);
 const forma=()=>document.querySelector('[name=forma]:checked')?.value;
 function mudaForma(){
   const f=forma();$('det').hidden=!f;$('anexo').hidden=f!=='pix';$('cm').textContent='';
+  $('cx').hidden=f!=='pix'||!base.pix;$('ch').textContent=base.pix;$('tit').textContent=base.pixNome?'Em nome de '+base.pixNome:'';$('cpix').textContent='Copiar';
   $('como').textContent=f==='pix'?'Pague o total por Pix e anexe o comprovante aqui.':'Entregue o total em dinheiro e avise por aqui. A parcela aparece como paga depois que o recebimento for confirmado.';
   $('enviar').textContent=f==='especie'?'Avisar pagamento':'Enviar';
 }
 $('fm').addEventListener('change',mudaForma);
+$('cpix').addEventListener('click',async()=>{
+  try{await navigator.clipboard.writeText(base.pix);$('cpix').textContent='Copiada'}
+  catch{getSelection().selectAllChildren($('ch'));$('cm').textContent='Não deu para copiar sozinho. A chave está selecionada: copie por aqui.'}
+});
 function abrir(k){
   alvo=k;qtd=k?0:1;$('qt').textContent=k?'Quer antecipar as últimas parcelas com desconto?':'Quantas das últimas parcelas quer antecipar?';$('env').reset();mudaForma();$('feito').hidden=$('prog').hidden=true;$('ct').textContent=k?'Pagar '+(k==='d'?'desconto perdido':k==='e'?'entrada':'parcela '+k):'Antecipar parcelas';$('cm').textContent='';
   $('cd').value=$('cd').max=iso(new Date());$('campos').hidden=false;$('enviar').hidden=false;$('fechar').textContent='Cancelar';
