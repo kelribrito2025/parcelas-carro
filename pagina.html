@@ -68,6 +68,7 @@ dialog #qt{margin:16px 0 8px;font-weight:500}#esc div{display:flex;align-items:c
 #menos,#mais{width:52px;height:52px;padding:0;font-size:24px;font-weight:400}#menos,#mais{flex:none}#n{min-width:52px;text-align:center;font-size:44px;font-weight:300;line-height:1;letter-spacing:-1.5px;font-variant-numeric:tabular-nums}#todas{margin-left:auto;padding:8px 14px}
 #tot{background:var(--soft);border-radius:16px;padding:12px 16px;margin-top:14px}#tot div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:3px 0}#tot .ds{color:var(--ok);font-weight:500}
 #tot span+span{white-space:nowrap}#tot b{font-size:28px;font-weight:300;letter-spacing:-.8px;white-space:nowrap}
+dialog #como{margin:14px 0 0;color:var(--ink2);font-size:14px}
 li input+small{display:block;margin-top:4px}
 @media(max-width:380px){#esc div{gap:6px}#menos,#mais{width:46px;height:46px}#todas{flex:none}}
 /* animações: só em quem mudou (li.novo) e na abertura da página (.entra) */
@@ -99,6 +100,7 @@ dialog[open]{animation:sobe .3s cubic-bezier(.2,.7,.2,1)}
 <main id="app"></main>
 <dialog id="dlg" aria-labelledby="ct"><form id="env" novalidate><h2 id="ct"></h2><div id="campos">
 <div id="esc"><p id="qt">Quantas parcelas quer antecipar?</p><div role="group" aria-labelledby="qt"><button type="button" id="menos" aria-label="Menos uma parcela">−</button><output id="n" aria-live="polite">1</output><button type="button" id="mais" aria-label="Mais uma parcela">+</button><button type="button" id="todas">Todas</button></div></div><div id="tot" aria-live="polite"></div>
+<p id="como">Pague o total e anexe o comprovante aqui.</p>
 <label for="cd">Data do pagamento</label><input type="date" id="cd">
 <label for="cf">Comprovante (foto ou PDF, até 10 MB)</label><input type="file" id="cf" accept="image/jpeg,image/png,image/webp,application/pdf"></div>
 <div id="prog" hidden><i></i></div><div class="feito" id="feito" hidden aria-hidden="true"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
@@ -141,7 +143,7 @@ function linha(k,valor,data,prox){
   const sub=pg?'Paga em '+br(pg)+cds:pd?'Comprovante enviado, pago em '+br(envios[k].data)+cds:(rec?'Comprovante recusado, envie de novo. ':'')+(data?'Vence em '+br(data):'');
   const bt=(id,txt,go)=>`<button type="button" id="${id}-${k}" data-a="${id}" data-k="${k}" class="${go?'go':''}" aria-label="${txt}: ${nome}">${txt}</button>`;
   const ver=envios[k]&&!envios[k].recusado?`<a class="bt" href="/admin/comprovante/${k}" target="_blank" rel="noopener" aria-label="Ver comprovante: ${nome}">Ver comprovante</a>`:'';
-  const acoes=dono?(pg?ver+(fixo(k)?'':bt('b','Desfazer')):pd?ver+bt('r','Recusar')+bt('b','Confirmar',1):bt('b','Marcar paga')):pg||pd?'':bt('c','Já paguei',prox||atras);
+  const acoes=dono?(pg?ver+(fixo(k)?'':bt('b','Desfazer')):pd?ver+bt('r','Recusar')+bt('b','Confirmar',1):bt('b','Marcar paga')):pg||pd?'':bt('c','Pagar',prox||atras);
   const no=pg&&!rasc?'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg>':k==='e'?'E':k;
   return `<li style="--i:${k==='e'?0:k}" class="${pg&&!rasc?'pg':''} ${pd?'pd':''} ${ver?'largo':''} ${novos.has(String(k))?'novo':''}"><span class="no ${tag[0]}" aria-hidden="true">${no}</span><div class="oq"><b>${nome}</b>${pg&&dono&&!fixo(k)?`<input type="date" id="d-${k}" data-dia="${k}" value="${esc(pg)}" aria-label="Data do pagamento: ${nome}">${ds?`<small>Desconto de ${rs(ds)}</small>`:''}`:sub?`<small>${esc(sub)}</small>`:''}</div>
   <span class="val">${rs(valor-ds)}</span><span class="tag ${tag[0]}">${tag[1]}</span>${acoes?`<div class="ac">${acoes}</div>`:''}</li>`;
@@ -275,16 +277,21 @@ async function recusar(k){
 let alvo, enviou;
 let qtd=1;
 // antecipa sempre de trás para frente: as últimas parcelas, que têm o maior desconto
-const escolhidas=()=>alvo?[alvo]:adiantaveis($('cd').value).slice(-qtd);
+// ao pagar uma parcela, a antecipação é opcional (começa em 0) e soma as últimas ao mesmo pagamento
+const podeAntecipar=()=>adiantaveis($('cd').value).filter(k=>String(k)!==alvo);
+const extras=()=>qtd?podeAntecipar().slice(-qtd):[];
+const escolhidas=()=>alvo?[alvo,...extras()]:extras();
 const totalDe=ks=>ks.reduce((t,k)=>t+cheio(k)-descDe(k,$('cd').value),0);
 const quais=ks=>ks.length===1?'Parcela '+ks[0]:ks.length===2?'Parcelas '+ks.join(' e '):ks.at(-1)-ks[0]===ks.length-1?`Parcelas ${ks[0]} a ${ks.at(-1)}`:'Parcelas '+ks.join(', ');
 function lista(){
-  const max=alvo?1:adiantaveis($('cd').value).length;
-  qtd=Math.min(Math.max(1,qtd),max||1);
-  const ks=escolhidas(), t=totalDe(ks), c=ks.reduce((x,k)=>x+cheio(k),0), d=c-t;
-  $('n').textContent=qtd;$('menos').disabled=qtd<=1;$('mais').disabled=$('todas').disabled=qtd>=max;
+  const max=podeAntecipar().length, min=alvo?0:1;
+  qtd=Math.min(Math.max(min,qtd),Math.max(max,min));$('esc').hidden=!!alvo&&!max;
+  const ex=extras(), ks=escolhidas(), t=totalDe(ks), soma=l=>l.reduce((x,k)=>x+cheio(k),0), d=soma(ks)-t;
+  $('n').textContent=qtd;$('menos').disabled=qtd<=min;$('mais').disabled=$('todas').disabled=qtd>=max;
+  const linha=(a,b,c='')=>`<div class="${c}"><span>${a}</span><span>${b}</span></div>`;
   $('tot').innerHTML=!ks.length?'<span>Nenhuma parcela pode ser antecipada nessa data.</span>':
-    `${alvo?'':`<div><span>${quais(ks)}</span><span>${rs(c)}</span></div>`}${d?`<div class="ds"><span>Desconto</span><span>- ${rs(d)}</span></div>`:''}<div><span>Total</span><b>${rs(t)}</b></div>`;
+    (alvo?linha(nomeDe(alvo),rs(cheio(alvo))):'')+(ex.length?linha((alvo?'Antecipar: ':'')+quais(ex),rs(soma(ex))):'')+
+    (d?linha('Desconto','- '+rs(d),'ds'):'')+`<div><span>Total</span><b>${rs(t)}</b></div>`;
 }
 $('esc').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
@@ -292,7 +299,7 @@ $('esc').addEventListener('click',e=>{
 });
 $('cd').addEventListener('change',lista);
 function abrir(k){
-  alvo=k;qtd=1;$('esc').hidden=!!k;$('env').reset();$('feito').hidden=$('prog').hidden=true;$('ct').textContent=k?'Paguei: '+nomeDe(k):'Antecipar parcelas';$('cm').textContent='';
+  alvo=k;qtd=k?0:1;$('qt').textContent=k?'Quer antecipar mais parcelas com desconto?':'Quantas parcelas quer antecipar?';$('env').reset();$('feito').hidden=$('prog').hidden=true;$('ct').textContent=k?'Pagar '+(k==='e'?'entrada':'parcela '+k):'Antecipar parcelas';$('cm').textContent='';
   $('cd').value=$('cd').max=iso(new Date());$('campos').hidden=false;$('enviar').hidden=false;$('fechar').textContent='Cancelar';
   lista();$('dlg').showModal();$('dlg').scrollTop=0;
 }
