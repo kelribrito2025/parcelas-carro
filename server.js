@@ -190,6 +190,20 @@ const servidor = http.createServer(async (req, res) => {
       gravar(ARQ, JSON.stringify({ rev: rev + 1, estado, envios }));
       return json(200, { ok: true });
     }
+    // Começar do zero: só com LIBERAR_CORRECAO=sim. O que havia fica guardado em antes-<data>, no volume.
+    if (rota === 'POST /api/zerar') {
+      if (!logado(req)) return json(401, { erro: 'Entre de novo.' });
+      if (!CORRECAO) return json(403, { erro: 'Ligue LIBERAR_CORRECAO no Railway para zerar.' });
+      const c = await corpo(req), d = ler();
+      if (c.rev !== d.rev) return json(409, { erro: 'A página mudou. Recarregue e tente de novo.' });
+      const copia = path.join(PASTA, 'antes-' + new Date().toISOString().replace(/[:.]/g, '-'));
+      fs.mkdirSync(copia);
+      if (fs.existsSync(ARQ)) fs.copyFileSync(ARQ, path.join(copia, 'parcelas.json'));
+      gravar(ARQ, JSON.stringify({ ...VAZIO, rev: d.rev + 1 }));
+      fs.renameSync(PASTA_COMP, path.join(copia, 'comprovantes'));
+      fs.mkdirSync(PASTA_COMP);
+      return json(200, { ok: true });
+    }
     const [, acao, k] = /^\/(api\/comprovante|api\/recusar|admin\/comprovante)\/([\w-]+)$/.exec(url.pathname) || [];
     const ks = (k || '').split('-');
     if (acao && (!ks.every(chaveOk) || new Set(ks).size !== ks.length || (ks.length > 1 && acao !== 'api/comprovante'))) return json(404, { erro: 'Parcela não encontrada.' });

@@ -33,3 +33,7 @@ Os valores estão em `multa` e `jurosMes`, em `server.js`.
 
 Se uma parcela atrasar mais de 30 dias (`limite`), o desconto das parcelas antecipadas antes disso e que ainda não teriam vencido
 volta para a dívida, em "Desconto perdido". Vale só para antecipações feitas com o aviso na tela.
+
+## Começar do zero
+
+Com `LIBERAR_CORRECAO` igual a `sim`, o `/admin` mostra o botão "Zerar tudo". Os dados antigos ficam no volume, em `antes-<data>`.

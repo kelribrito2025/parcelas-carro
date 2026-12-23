@@ -238,7 +238,7 @@ function draw(mudaram=[]){
   $('app').innerHTML=`<header><h1>${s.carro?esc(s.carro):'Parcelas do carro'}</h1>
   <p>${s.nome?'Compradora: '+esc(s.nome)+'. ':''}Entrada de ${rs(s.entrada)} e ${s.n} parcelas de ${rs(s.parcela)}. Total ${rs(total)}.${desc-dt>0?` Desconto por antecipação: ${rs(desc-dt)}.`:''}</p></header>
   ${dono?`<div class="aviso"><span>Link da compradora: <b>${esc(location.origin)}</b></span><button type="button" id="copiar" data-a="copiar">Copiar link</button></div>`:''}
-  ${dono&&correcao?'<p class="aviso alerta">Modo de correção ligado: pagamentos podem ser desfeitos. Apague LIBERAR_CORRECAO no Railway quando terminar.</p>':''}
+  ${dono&&correcao?'<div class="aviso alerta"><span>Modo de correção ligado: pagamentos podem ser desfeitos. Apague LIBERAR_CORRECAO no Railway quando terminar.</span><button type="button" id="zerar" data-a="zerar">Zerar tudo</button></div>':''}
   ${dono&&conf?`<p class="aviso alerta">${conf===1?'1 comprovante':conf+' comprovantes'} para conferir na lista de pagamentos. Confirme só depois de ver o dinheiro na conta.</p>`:''}
   ${dono?`<form id="cfg"><h2>Ajustes (só você vê esta parte)</h2><p>O que você escrever em carro e nome aparece na página para quem tiver o link.</p><div class="f">
   <label>Vencimento da 1ª parcela<input type="date" id="inicio" value="${esc(s.inicio)}"></label>
@@ -283,6 +283,7 @@ $('app').addEventListener('click',e=>{
   const a=b.dataset.a, k=b.dataset.k;
   if(a==='c')return abrir(k);
   if(a==='adiantar')return abrir();
+  if(a==='zerar')return void zerar();
   if(a==='r')return void recusar(k.split('-')[0]);
   if(a==='copiar')return void navigator.clipboard.writeText(location.origin).then(()=>b.textContent='Copiado',()=>b.textContent='Copie o endereço ao lado');
   msg='';let mudou1=[];
@@ -304,6 +305,15 @@ $('app').addEventListener('focusout',e=>{
   msg='';setTimeout(()=>draw(),0);
 });
 $('app').addEventListener('submit',e=>e.preventDefault());
+async function zerar(){
+  if(!confirm('Zerar tudo e começar do zero?\n\nSaem da página: pagamentos, comprovantes, entrega do carro, vencimento, carro e nome.'))return;
+  try{
+    const r=await fetch('/api/zerar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rev})});
+    if(r.ok){salvando=true;location.reload();return}
+    msg=(await r.json()).erro;
+  }catch{msg='Sem conexão. Tente de novo.'}
+  draw();
+}
 async function recusar(k){
   if(!confirm('Recusar o comprovante de '+grupoDe(k).map(nomeDe).join(', ')+'? O arquivo será apagado e ela poderá enviar outro.'))return;
   try{
