@@ -69,6 +69,9 @@ dialog #qt{margin:16px 0 8px;font-weight:500}#esc div{display:flex;align-items:c
 #tot{background:var(--soft);border-radius:16px;padding:12px 16px;margin-top:14px}#tot div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:3px 0}#tot .at{color:var(--bad)}#tot .ds{color:var(--ok);font-weight:500}
 #tot span+span{white-space:nowrap}#tot b{font-size:28px;font-weight:300;letter-spacing:-.8px;white-space:nowrap}
 dialog #av{margin:12px 0 0;padding:12px 14px;border-radius:14px;font-size:14px;background:light-dark(#fff4e2,#453620);color:light-dark(#7a3a06,#f9d69e)}#av b{font-weight:600}.regra{color:var(--ink2);font-size:14px;margin-top:6px}.regra b{font-weight:500;color:var(--bad)}.perd{margin-bottom:28px}.perd li::before{display:none}.gar small{color:var(--ink2);font-size:14px}
+dialog #qf{margin:16px 0 8px;font-size:14px;font-weight:500}#fm{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+dialog #fm label{display:flex;align-items:center;gap:10px;margin:0;min-height:50px;padding:8px 14px;border:1px solid var(--input);border-radius:14px;font-size:15px;cursor:pointer}
+#fm label:has(:checked){border-color:var(--blue);background:var(--soft);box-shadow:inset 0 0 0 1px var(--blue)}#fm input{width:20px;height:20px;min-height:0;margin:0;flex:none;accent-color:var(--blue)}
 dialog #como{margin:14px 0 0;color:var(--ink2);font-size:14px}
 li input+small{display:block;margin-top:4px}
 @media(max-width:380px){#esc div{gap:6px}#menos,#mais{width:46px;height:46px}#todas{flex:none}}
@@ -94,16 +97,17 @@ li.pd .no::after{content:'';position:absolute;inset:-2px;border-radius:50%;anima
 dialog[open]{animation:sobe .3s cubic-bezier(.2,.7,.2,1)}
 #prog{height:8px;border-radius:8px;background:var(--line);overflow:hidden;margin-top:18px}#prog i{display:block;height:100%;width:0;background:var(--blue);border-radius:8px;transition:width .2s}
 .feito{width:84px;height:84px;margin:20px auto 0;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;animation:pop .55s cubic-bezier(.2,.7,.2,1),onda 1s .3s}
-.feito path{animation:risca .5s .35s backwards}.feito~#cm{text-align:center}
+.feito path{animation:risca .5s .35s backwards}.feito:not([hidden])~#cm{text-align:center}
 .conf{position:fixed;z-index:9;width:9px;height:14px;border-radius:2px;pointer-events:none}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 <main id="app"></main>
 <dialog id="dlg" aria-labelledby="ct"><form id="env" novalidate><h2 id="ct"></h2><div id="campos">
 <div id="esc"><p id="qt">Quantas parcelas quer antecipar?</p><div role="group" aria-labelledby="qt"><button type="button" id="menos" aria-label="Menos uma parcela">−</button><output id="n" aria-live="polite">1</output><button type="button" id="mais" aria-label="Mais uma parcela">+</button><button type="button" id="todas">Todas</button></div><p id="av" role="status"></p></div><div id="tot" aria-live="polite"></div>
-<p id="como">Pague o total e anexe o comprovante aqui.</p>
+<p id="qf">Como vai ser o pagamento?</p><div id="fm" role="radiogroup" aria-labelledby="qf"><label><input type="radio" name="forma" id="f-pix" value="pix">Pix</label><label><input type="radio" name="forma" id="f-esp" value="especie">Em espécie</label></div>
+<div id="det" hidden><p id="como"></p>
 <label for="cd">Data do pagamento</label><input type="date" id="cd">
-<label for="cf">Comprovante (foto ou PDF, até 10 MB)</label><input type="file" id="cf" accept="image/jpeg,image/png,image/webp,application/pdf"></div>
+<div id="anexo"><label for="cf">Comprovante (foto ou PDF, até 10 MB)</label><input type="file" id="cf" accept="image/jpeg,image/png,image/webp,application/pdf"></div></div></div>
 <div id="prog" hidden><i></i></div><div class="feito" id="feito" hidden aria-hidden="true"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
 <p id="cm" role="status"></p><div class="ac"><button type="button" id="fechar">Cancelar</button><button class="go" id="enviar">Enviar</button></div></form></dialog>
 <script type="application/json" id="dados">__DADOS__</script>
@@ -143,10 +147,10 @@ function secPerdidos(){
     const k=ks[0], id=ks.join('-'), pg=s.pagos[k], pd=pend(k), rasc=pg&&!base.pagos[k], n=ks.map(x=>x.slice(1));
     const tag=rasc?['wait','Falta salvar']:pg?['ok','Paga']:pd?['next','Em conferência']:['bad','A pagar'];
     const bt=(a,txt,go)=>`<button type="button" id="${a}-${id}" data-a="${a}" data-k="${a==='c'?'d':id}" class="${go?'go':''}">${txt}</button>`;
-    const ver=envios[k]&&!envios[k].recusado&&dono?`<a class="bt" href="/admin/comprovante/${k}" target="_blank" rel="noopener">Ver comprovante</a>`:'';
+    const ver=envios[k]&&!envios[k].recusado&&!envios[k].especie&&dono?`<a class="bt" href="/admin/comprovante/${k}" target="_blank" rel="noopener">Ver comprovante</a>`:'';
     const ac=dono?(pg?ver+(fixo(k)?'':bt('b','Desfazer')):pd?ver+bt('r','Recusar')+bt('b','Confirmar',1):bt('b','Marcar paga')):pg||pd?'':bt('c','Pagar',1);
-    const sub=pg?'Paga em '+br(pg):pd?'Comprovante enviado, pago em '+br(envios[k].data):envios[k]?.recusado?'Comprovante recusado, envie de novo':'Desconto que voltou para a dívida';
-    return `<li style="--i:0" class="${ver?'largo':''} ${novos.has(k)?'novo':''}"><span class="no ${tag[0]}" aria-hidden="true">${pg&&!rasc?'✓':'!'}</span><div class="oq"><b>${n.length>1?'Parcelas '+n.join(', '):'Parcela '+n[0]}</b><small>${sub}</small></div>
+    const sub=pg?'Paga em '+br(pg)+emEsp(k):pd?avisado(k)+br(envios[k].data):envios[k]?.recusado?'Pagamento não confirmado, envie de novo':'Desconto que voltou para a dívida';
+    return `<li style="--i:0" class="${ver||(pd&&dono)?'largo':''} ${novos.has(k)?'novo':''}"><span class="no ${tag[0]}" aria-hidden="true">${pg&&!rasc?'✓':'!'}</span><div class="oq"><b>${n.length>1?'Parcelas '+n.join(', '):'Parcela '+n[0]}</b><small>${sub}</small></div>
     <span class="val">${rs(ks.reduce((t,x)=>t+cheio(x),0))}</span><span class="tag ${tag[0]}">${tag[1]}</span>${ac?`<div class="ac">${ac}</div>`:''}</li>`}).join('')}</ul>`;
 }
 const atrasada=()=>Array.from({length:s.n},(_,i)=>i+1).some(i=>!s.pagos[i]&&!pend(i)&&vence(i)&&vence(i)<iso(new Date()))||dAbertas().length>0;
@@ -168,6 +172,8 @@ const mudou=()=>JSON.stringify(s)!==JSON.stringify(base);
 
 const fixo=k=>!!base.pagos[k]&&!correcao; // pagamento já salvo: não muda mais
 const ehParcela=k=>/^\d+$/.test(k);
+const avisado=k=>envios[k].especie?'Pagamento em espécie informado, pago em ':'Comprovante enviado, pago em ';
+const emEsp=k=>envios[k]?.especie?', em espécie':'';
 const pend=k=>!s.pagos[k]&&envios[k]&&!envios[k].recusado;
 const nomeDe=k=>String(k)[0]==='d'?'Desconto perdido da parcela '+k.slice(1):k==='e'?'Entrada':'Parcela '+k;
 function linha(k,valor,data,prox,pode){
@@ -176,12 +182,12 @@ function linha(k,valor,data,prox,pode){
   const tag=rasc?['wait','Falta salvar']:pg?['ok','Paga']:pd?['next','Em conferência']:atras?['bad','Vencida']:prox?['next','Próxima']:['','A pagar'];
   const ds=pg?s.descontos[k]||0:pd?envios[k].desc||0:0, at=atraso(k,iso(new Date())), en=pg?s.encargos[k]||0:pd?envios[k].enc||0:at.t;
   const cds=ds?`, com ${rs(ds)} de desconto`:(pg||pd)&&en?`, com ${rs(en)} de multa e juros`:'';
-  const sub=pg?'Paga em '+br(pg)+cds:pd?'Comprovante enviado, pago em '+br(envios[k].data)+cds:(rec?'Comprovante recusado, envie de novo. ':'')+(at.dias?`Venceu em ${br(data)}, ${at.dias} ${at.dias===1?'dia':'dias'} de atraso. Multa ${rs(at.multa)} + juros ${rs(at.juros)}`:atras?`Venceu em ${br(data)}. Sem multa se pagar até ${br(soma(data,s.tolerancia))}`:data?'Vence em '+br(data):'');
+  const sub=pg?'Paga em '+br(pg)+emEsp(k)+cds:pd?avisado(k)+br(envios[k].data)+cds:(rec?'Pagamento não confirmado, envie de novo. ':'')+(at.dias?`Venceu em ${br(data)}, ${at.dias} ${at.dias===1?'dia':'dias'} de atraso. Multa ${rs(at.multa)} + juros ${rs(at.juros)}`:atras?`Venceu em ${br(data)}. Sem multa se pagar até ${br(soma(data,s.tolerancia))}`:data?'Vence em '+br(data):'');
   const bt=(id,txt,go)=>`<button type="button" id="${id}-${k}" data-a="${id}" data-k="${k}" class="${go?'go':''}" aria-label="${txt}: ${nome}">${txt}</button>`;
-  const ver=envios[k]&&!envios[k].recusado?`<a class="bt" href="/admin/comprovante/${k}" target="_blank" rel="noopener" aria-label="Ver comprovante: ${nome}">Ver comprovante</a>`:'';
+  const ver=envios[k]&&!envios[k].recusado&&!envios[k].especie?`<a class="bt" href="/admin/comprovante/${k}" target="_blank" rel="noopener" aria-label="Ver comprovante: ${nome}">Ver comprovante</a>`:'';
   const acoes=dono?(pg?ver+(fixo(k)?'':bt('b','Desfazer')):pd?ver+bt('r','Recusar')+bt('b','Confirmar',1):bt('b','Marcar paga')):pg||pd||!pode?'':bt('c','Pagar',prox||atras);
   const no=pg&&!rasc?'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg>':k==='e'?'E':k;
-  return `<li style="--i:${k==='e'?0:k}" class="${pg&&!rasc?'pg':''} ${pd?'pd':''} ${ver?'largo':''} ${novos.has(String(k))?'novo':''}"><span class="no ${tag[0]}" aria-hidden="true">${no}</span><div class="oq"><b>${nome}</b>${pg&&dono&&!fixo(k)?`<input type="date" id="d-${k}" data-dia="${k}" value="${esc(pg)}" aria-label="Data do pagamento: ${nome}">${ds?`<small>Desconto de ${rs(ds)}</small>`:en?`<small>Multa e juros de ${rs(en)}</small>`:''}`:sub?`<small>${esc(sub)}</small>`:''}</div>
+  return `<li style="--i:${k==='e'?0:k}" class="${pg&&!rasc?'pg':''} ${pd?'pd':''} ${ver||(pd&&dono)?'largo':''} ${novos.has(String(k))?'novo':''}"><span class="no ${tag[0]}" aria-hidden="true">${no}</span><div class="oq"><b>${nome}</b>${pg&&dono&&!fixo(k)?`<input type="date" id="d-${k}" data-dia="${k}" value="${esc(pg)}" aria-label="Data do pagamento: ${nome}">${ds?`<small>Desconto de ${rs(ds)}</small>`:en?`<small>Multa e juros de ${rs(en)}</small>`:''}`:sub?`<small>${esc(sub)}</small>`:''}</div>
   <span class="val">${rs(valor-ds+en)}</span><span class="tag ${tag[0]}">${tag[1]}</span>${acoes?`<div class="ac">${acoes}</div>`:''}</li>`;
 }
 const DIAS=90, soma=(d,n)=>{const [a,m,x]=d.split('-').map(Number);return iso(new Date(a,m-1,x+n))};
@@ -239,7 +245,7 @@ function draw(mudaram=[]){
   <p>${s.nome?'Compradora: '+esc(s.nome)+'. ':''}Entrada de ${rs(s.entrada)} e ${s.n} parcelas de ${rs(s.parcela)}. Total ${rs(total)}.${desc-dt>0?` Desconto por antecipação: ${rs(desc-dt)}.`:''}</p></header>
   ${dono?`<div class="aviso"><span>Link da compradora: <b>${esc(location.origin)}</b></span><button type="button" id="copiar" data-a="copiar">Copiar link</button></div>`:''}
   ${dono&&correcao?'<div class="aviso alerta"><span>Modo de correção ligado: pagamentos podem ser desfeitos. Apague LIBERAR_CORRECAO no Railway quando terminar.</span><button type="button" id="zerar" data-a="zerar">Zerar tudo</button></div>':''}
-  ${dono&&conf?`<p class="aviso alerta">${conf===1?'1 comprovante':conf+' comprovantes'} para conferir na lista de pagamentos. Confirme só depois de ver o dinheiro na conta.</p>`:''}
+  ${dono&&conf?`<p class="aviso alerta">${conf===1?'1 pagamento':conf+' pagamentos'} para conferir na lista. Confirme só depois de receber o dinheiro, na conta ou em mãos.</p>`:''}
   ${dono?`<form id="cfg"><h2>Ajustes (só você vê esta parte)</h2><p>O que você escrever em carro e nome aparece na página para quem tiver o link.</p><div class="f">
   <label>Vencimento da 1ª parcela<input type="date" id="inicio" value="${esc(s.inicio)}"></label>
   <label>Carro (opcional)<input id="carro" maxlength="50" value="${esc(s.carro)}"></label>
@@ -315,10 +321,10 @@ async function zerar(){
   draw();
 }
 async function recusar(k){
-  if(!confirm('Recusar o comprovante de '+grupoDe(k).map(nomeDe).join(', ')+'? O arquivo será apagado e ela poderá enviar outro.'))return;
+  if(!confirm('Recusar o pagamento de '+grupoDe(k).map(nomeDe).join(', ')+'? '+(envios[k].especie?'Ela':'O comprovante será apagado e ela')+' poderá enviar de novo.'))return;
   try{
     const r=await fetch('/api/recusar/'+k,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-    if(r.ok){for(const x of (await r.json()).grupo)envios[x]={recusado:true};msg='Comprovante recusado.'}else msg=(await r.json()).erro;
+    if(r.ok){for(const x of (await r.json()).grupo)envios[x]={recusado:true};msg='Pagamento recusado.'}else msg=(await r.json()).erro;
   }catch{msg='Sem conexão. Tente de novo.'}
   draw();
 }
@@ -338,6 +344,7 @@ function lista(){
   const resto=abertas().filter(k=>!ks.map(String).includes(String(k)))[0];
   $('av').innerHTML=ex.length&&!resto?'Com este pagamento, <b>todas as parcelas ficam quitadas</b>.':
     '<b>A antecipação vale só para as últimas parcelas.</b> Você não fica sem pagar nos próximos meses.'+(ex.length?` O próximo pagamento continua sendo a parcela ${resto}, em ${br(vence(resto))}.`:'')+` <b>Se atrasar uma parcela por mais de ${s.limite} dias, você perde este desconto.</b>`;
+  $('av').hidden=!!alvo&&!ex.length; // ao pagar só a parcela do mês, o aviso não ocupa espaço
   $('n').textContent=qtd;$('menos').disabled=qtd<=min;$('mais').disabled=$('todas').disabled=qtd>=max;
   const linha=(a,b,c='')=>`<div class="${c}"><span>${a}</span><span>${b}</span></div>`;
   $('tot').innerHTML=!ks.length?'<span>Nenhuma parcela pode ser antecipada nessa data.</span>':
@@ -349,8 +356,16 @@ $('esc').addEventListener('click',e=>{
   qtd=b.id==='todas'?99:qtd+(b.id==='mais'?1:-1);lista();$('cm').textContent='';
 });
 $('cd').addEventListener('change',lista);
+// Pix pede comprovante; em espécie não tem anexo
+const forma=()=>document.querySelector('[name=forma]:checked')?.value;
+function mudaForma(){
+  const f=forma();$('det').hidden=!f;$('anexo').hidden=f!=='pix';$('cm').textContent='';
+  $('como').textContent=f==='pix'?'Pague o total por Pix e anexe o comprovante aqui.':'Entregue o total em dinheiro e avise por aqui. A parcela aparece como paga depois que o recebimento for confirmado.';
+  $('enviar').textContent=f==='especie'?'Avisar pagamento':'Enviar';
+}
+$('fm').addEventListener('change',mudaForma);
 function abrir(k){
-  alvo=k;qtd=k?0:1;$('qt').textContent=k?'Quer antecipar as últimas parcelas com desconto?':'Quantas das últimas parcelas quer antecipar?';$('env').reset();$('feito').hidden=$('prog').hidden=true;$('ct').textContent=k?'Pagar '+(k==='d'?'desconto perdido':k==='e'?'entrada':'parcela '+k):'Antecipar parcelas';$('cm').textContent='';
+  alvo=k;qtd=k?0:1;$('qt').textContent=k?'Quer antecipar as últimas parcelas com desconto?':'Quantas das últimas parcelas quer antecipar?';$('env').reset();mudaForma();$('feito').hidden=$('prog').hidden=true;$('ct').textContent=k?'Pagar '+(k==='d'?'desconto perdido':k==='e'?'entrada':'parcela '+k):'Antecipar parcelas';$('cm').textContent='';
   $('cd').value=$('cd').max=iso(new Date());$('campos').hidden=false;$('enviar').hidden=false;$('fechar').textContent='Cancelar';
   lista();$('dlg').showModal();$('dlg').scrollTop=0;
 }
@@ -359,18 +374,20 @@ $('env').addEventListener('submit',async e=>{
   e.preventDefault();const f=$('cf').files[0], m=$('cm');
   const ks=escolhidas();
   if(!ks.length){m.textContent='Nenhuma parcela pode ser antecipada nessa data.';return}
-  if(!f){m.textContent='Escolha a foto ou o PDF do comprovante.';return}
-  if(f.size>10*1024*1024){m.textContent='Arquivo muito grande. O limite é 10 MB.';return}
+  const fp=forma(), esp=fp==='especie';
+  if(!fp){m.textContent='Escolha se o pagamento é por Pix ou em espécie.';return}
+  if(!esp&&!f){m.textContent='Escolha a foto ou o PDF do comprovante.';return}
+  if(!esp&&f.size>10*1024*1024){m.textContent='Arquivo muito grande. O limite é 10 MB.';return}
   const data=$('cd').value, total=totalDe(ks);$('enviar').disabled=$('fechar').disabled=true;m.textContent='Enviando...';
-  const barrinha=$('prog').firstElementChild;barrinha.style.width='0';$('prog').hidden=false;
+  const barrinha=$('prog').firstElementChild;barrinha.style.width='0';$('prog').hidden=esp;
   try{
     const r=await new Promise((ok,erro)=>{
-      const x=new XMLHttpRequest();x.open('POST','/api/comprovante/'+ks.join('-')+'?data='+encodeURIComponent(data)+'&total='+total);
+      const x=new XMLHttpRequest();x.open('POST','/api/comprovante/'+ks.join('-')+'?data='+encodeURIComponent(data)+'&total='+total+'&forma='+fp);
       x.setRequestHeader('Content-Type','application/octet-stream');
       x.upload.onprogress=e=>{if(e.lengthComputable)barrinha.style.width=e.loaded/e.total*100+'%'};
-      x.onload=()=>ok(x);x.onerror=x.onabort=erro;x.send(f);
+      x.onload=()=>ok(x);x.onerror=x.onabort=erro;x.send(esp?null:f);
     });
-    if(r.status===200){const ds=ks.map(k=>descEm(k,ks,data)), es=ks.map(k=>atraso(k,data).t);ks.forEach((k,i)=>envios[k]={data,desc:ds[i],enc:es[i]});$('campos').hidden=$('enviar').hidden=true;$('feito').hidden=false;m.textContent='Comprovante enviado! '+(alvo==='d'?'O valor aparece como pago':ks.length>1?'As parcelas aparecem como pagas':'A parcela aparece como paga')+' depois da conferência.';$('fechar').textContent='Fechar';enviou=ks}
+    if(r.status===200){const ds=ks.map(k=>descEm(k,ks,data)), es=ks.map(k=>atraso(k,data).t);ks.forEach((k,i)=>envios[k]={data,desc:ds[i],enc:es[i],especie:esp});$('campos').hidden=$('enviar').hidden=true;$('feito').hidden=false;m.textContent=(esp?'Pagamento em espécie avisado! ':'Comprovante enviado! ')+(alvo==='d'?'O valor aparece como pago':ks.length>1?'As parcelas aparecem como pagas':'A parcela aparece como paga')+' depois da conferência.';$('fechar').textContent='Fechar';enviou=ks}
     else{let t;try{t=JSON.parse(r.responseText).erro}catch{}m.textContent=t||'Não enviou. Tente de novo.'}
   }catch{m.textContent='Não enviou. Verifique a internet e tente de novo.'}
   $('prog').hidden=true;

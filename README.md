@@ -1,6 +1,6 @@
 # Parcelas do carro
 
-- `/`: página pública. A compradora acompanha as parcelas e a garantia e envia comprovantes.
+- `/`: página pública. A compradora acompanha as parcelas e a garantia e avisa os pagamentos: por Pix, com comprovante, ou em espécie, sem anexo.
 - `/admin`: pede a senha. Marca pagamentos, confere comprovantes e marca a entrega do carro (início da garantia de 90 dias).
 
 Os comprovantes ficam no volume e só abrem com a senha.

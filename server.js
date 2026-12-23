@@ -76,7 +76,9 @@ function desconto(d, k, data) {
   return Math.min(FIXO.n, Math.max(0, meses(data, v))) * FIXO.descMes;
 }
 const VAZIO = { rev: 0, estado: { carro: '', nome: '', inicio: '', entrega: '', pagos: {}, descontos: {}, encargos: {} }, envios: {} };
-// envios: comprovantes mandados pela compradora, por parcela: { arq, tipo, data } ou { recusado: true }.
+// envios: pagamentos avisados pela compradora, por parcela: Pix { arq, tipo, data }, em espécie { especie: true, grupo, data }
+// ou { recusado: true }. Parcelas pagas juntas têm o mesmo arq ou grupo.
+const grupoDe = (v) => v.grupo || v.arq;
 const ler = () => {
   const d = fs.existsSync(ARQ) ? JSON.parse(fs.readFileSync(ARQ, 'utf8')) : {};
   return { rev: d.rev || 0, estado: { ...VAZIO.estado, ...d.estado }, envios: d.envios || {} };
@@ -153,7 +155,7 @@ const servidor = http.createServer(async (req, res) => {
   const mostrar = (dono) => {
     const { rev, estado, envios: todos } = ler();
     // Na página pública vai só a situação de cada envio, nunca o arquivo.
-    const envios = Object.fromEntries(Object.entries(todos).map(([k, v]) => [k, v.recusado ? { recusado: true } : { data: v.data, desc: v.desc || 0, enc: v.enc || 0, perde: !!v.perde, ...(dono && { grupo: v.arq }) }]));
+    const envios = Object.fromEntries(Object.entries(todos).map(([k, v]) => [k, v.recusado ? { recusado: true } : { data: v.data, desc: v.desc || 0, enc: v.enc || 0, perde: !!v.perde, especie: !!v.especie, ...(dono && { grupo: grupoDe(v) }) }]));
     const dados = JSON.stringify({ rev, dono, correcao: CORRECAO, envios, estado: { ...FIXO, ...estado } }).replace(/</g, '\\u003c');
     resp(200, 'text/html', pagina.replace('__DADOS__', () => dados));
   };
@@ -214,7 +216,7 @@ const servidor = http.createServer(async (req, res) => {
       if (!u || u.ate < Date.now()) u = { n: 0, ate: Date.now() + JANELA };
       if (u.n >= 30) return json(429, { erro: 'Muitos envios. Espere 15 minutos.' });
       u.n++; envios15.set(ip, u);
-      const data = url.searchParams.get('data');
+      const data = url.searchParams.get('data'), especie = url.searchParams.get('forma') === 'especie';
       if (!dataOk(data) || Date.parse(data) > Date.now() + 864e5) return json(400, { erro: 'Confira a data do pagamento.' });
       const livre = (d) => ks.every((k) => !d.estado.pagos[k] && !(d.envios[k] && !d.envios[k].recusado));
       const ocupada = () => json(409, { erro: 'Parcela já paga ou em conferência. Recarregue a página.' });
@@ -226,8 +228,8 @@ const servidor = http.createServer(async (req, res) => {
         if (tam > LIMITE) return json(413, { erro: 'Arquivo muito grande. O limite é 10 MB.' }, { Connection: 'close' });
         partes.push(c);
       }
-      const buf = Buffer.concat(partes), tipo = tipoArquivo(buf);
-      if (!tipo) return json(400, { erro: 'Envie uma foto (JPG, PNG) ou um PDF.' });
+      const buf = Buffer.concat(partes), tipo = especie ? null : tipoArquivo(buf);
+      if (!tipo && !especie) return json(400, { erro: 'Envie uma foto (JPG, PNG) ou um PDF.' });
       const d = ler();
       if (!livre(d)) return ocupada();
       // O valor vem da conta do servidor; "total" é o que a página mostrou para ela pagar.
@@ -239,9 +241,10 @@ const servidor = http.createServer(async (req, res) => {
       if (total === null || Math.abs(Number(total) - devido) > 0.004 || Number.isNaN(Number(total))) return json(409, { erro: 'O valor mudou. Recarregue a página e confira antes de enviar.' });
       const fora = ks.find((k) => ehParcela(k) && Number(k) !== abertas(d)[0] && !ehUltima(d, k, ks));
       if (fora) return json(409, { erro: `Pague primeiro a parcela ${abertas(d)[0]}. A antecipação vale só para as últimas parcelas.` });
-      const arq = `${ks[0]}-${crypto.randomBytes(8).toString('hex')}.${tipo[1]}`;
-      fs.writeFileSync(path.join(PASTA_COMP, arq), buf, { mode: 0o600 });
-      ks.forEach((k, i) => { d.envios[k] = { arq, tipo: tipo[0], data, ...(descs[i] && { desc: descs[i], perde: true }), ...(encs[i] && { enc: encs[i] }) }; });
+      const id = `${ks[0]}-${crypto.randomBytes(8).toString('hex')}`;
+      const origem = especie ? { especie: true, grupo: id } : { arq: `${id}.${tipo[1]}`, tipo: tipo[0] };
+      if (!especie) fs.writeFileSync(path.join(PASTA_COMP, origem.arq), buf, { mode: 0o600 });
+      ks.forEach((k, i) => { d.envios[k] = { ...origem, data, ...(descs[i] && { desc: descs[i], perde: true }), ...(encs[i] && { enc: encs[i] }) }; });
       gravar(ARQ, JSON.stringify(d));
       return json(200, { ok: true });
     }
@@ -249,12 +252,12 @@ const servidor = http.createServer(async (req, res) => {
       if (!logado(req)) return json(401, { erro: 'Entre de novo.' });
       await corpo(req);
       const d = ler(), v = d.envios[k];
-      if (!v?.arq || d.estado.pagos[k]) return json(409, { erro: 'Recarregue a página: este comprovante mudou.' });
+      if (!v || v.recusado || d.estado.pagos[k]) return json(409, { erro: 'Recarregue a página: este pagamento mudou.' });
       // Um comprovante pode valer para várias parcelas: recusa todas as que ainda não foram pagas.
-      const grupo = Object.keys(d.envios).filter((x) => d.envios[x].arq === v.arq && !d.estado.pagos[x]);
+      const grupo = Object.keys(d.envios).filter((x) => !d.envios[x].recusado && grupoDe(d.envios[x]) === grupoDe(v) && !d.estado.pagos[x]);
       for (const x of grupo) d.envios[x] = { recusado: true };
       gravar(ARQ, JSON.stringify(d));
-      if (!Object.values(d.envios).some((x) => x.arq === v.arq)) fs.rmSync(path.join(PASTA_COMP, v.arq), { force: true });
+      if (v.arq && !Object.values(d.envios).some((x) => x.arq === v.arq)) fs.rmSync(path.join(PASTA_COMP, v.arq), { force: true });
       return json(200, { ok: true, grupo });
     }
     if (acao === 'admin/comprovante' && req.method === 'GET') {
