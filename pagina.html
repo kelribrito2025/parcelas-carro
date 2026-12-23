@@ -73,6 +73,8 @@ dialog #qf{margin:16px 0 8px;font-size:14px;font-weight:500}#fm{display:grid;gri
 dialog #fm label{display:flex;align-items:center;gap:10px;margin:0;min-height:50px;padding:8px 14px;border:1px solid var(--input);border-radius:14px;font-size:15px;cursor:pointer}
 #fm label:has(:checked){border-color:var(--blue);background:var(--soft);box-shadow:inset 0 0 0 1px var(--blue)}#fm input{width:20px;height:20px;min-height:0;margin:0;flex:none;accent-color:var(--blue)}
 #cx{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:16px}#cx b{display:block;font-weight:500;overflow-wrap:anywhere;user-select:all}#cx small{display:block;font-size:13px;color:var(--muted);overflow-wrap:anywhere}#cx button{flex:none}
+#avx{margin-top:16px;padding:14px 16px;border-radius:14px;background:light-dark(#fff4e2,#453620)}dialog #avx p{margin:0;color:light-dark(#7a3a06,#f9d69e)}dialog #avx p+p{margin-top:10px}#avx b{font-weight:600}
+dialog #avn{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:12px;cursor:pointer}#avn input{width:20px;height:20px;min-height:0;margin:0;flex:none;accent-color:var(--blue)}
 dialog #como{margin:14px 0 0;color:var(--ink2);font-size:14px}
 li input+small{display:block;margin-top:4px}
 @media(max-width:380px){#esc div{gap:6px}#menos,#mais{width:46px;height:46px}#todas{flex:none}}
@@ -112,6 +114,8 @@ dialog[open]{animation:sobe .3s cubic-bezier(.2,.7,.2,1)}
 <div id="anexo"><label for="cf">Comprovante (foto ou PDF, até 10 MB)</label><input type="file" id="cf" accept="image/jpeg,image/png,image/webp,application/pdf"></div></div></div>
 <div id="prog" hidden><i></i></div><div class="feito" id="feito" hidden aria-hidden="true"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
 <p id="cm" role="status"></p><div class="ac"><button type="button" id="fechar">Cancelar</button><button class="go" id="enviar">Enviar</button></div></form></dialog>
+<dialog id="avd" aria-labelledby="avt"><form method="dialog"><h2 id="avt">Antes de antecipar</h2><div id="avx"></div>
+<label id="avn"><input type="checkbox" id="nao">Não mostrar de novo</label><div class="ac"><button class="go" id="entendi" value="ok">Entendi</button></div></form></dialog>
 <script type="application/json" id="dados">__DADOS__</script>
 <script id="js">
 {
@@ -292,7 +296,7 @@ $('app').addEventListener('click',e=>{
   if(b.id==='salvar')return void salvar();
   const a=b.dataset.a, k=b.dataset.k;
   if(a==='c')return abrir(k);
-  if(a==='adiantar')return abrir();
+  if(a==='adiantar'){alvo=undefined;return avisar(()=>abrir())}
   if(a==='zerar')return void zerar();
   if(a==='r')return void recusar(k.split('-')[0]);
   if(a==='copiar')return void navigator.clipboard.writeText(location.origin).then(()=>b.textContent='Copiado',()=>b.textContent='Copie o endereço ao lado');
@@ -347,7 +351,7 @@ function lista(){
   const ex=extras(), ks=escolhidas(), t=totalDe(ks), soma=l=>l.reduce((x,k)=>x+cheio(k),0), at=atraso(alvo||'e',$('cd').value), d=Math.round((soma(ks)+at.t-t)*100)/100;
   const resto=abertas().filter(k=>!ks.map(String).includes(String(k)))[0];
   $('av').innerHTML=ex.length&&!resto?'Com este pagamento, <b>todas as parcelas ficam quitadas</b>.':
-    '<b>A antecipação vale só para as últimas parcelas.</b> Você não fica sem pagar nos próximos meses.'+(ex.length?` O próximo pagamento continua sendo a parcela ${resto}, em ${br(vence(resto))}.`:'')+` <b>Se atrasar uma parcela por mais de ${s.limite} dias, você perde este desconto.</b>`;
+    (ex.length?`O próximo pagamento continua sendo a parcela ${resto}, em ${br(vence(resto))}. `:'')+`Atraso de mais de ${s.limite} dias perde este desconto.`;
   $('av').hidden=!!alvo&&!ex.length; // ao pagar só a parcela do mês, o aviso não ocupa espaço
   $('n').textContent=qtd;$('menos').disabled=qtd<=min;$('mais').disabled=$('todas').disabled=qtd>=max;
   const linha=(a,b,c='')=>`<div class="${c}"><span>${a}</span><span>${b}</span></div>`;
@@ -357,7 +361,8 @@ function lista(){
 }
 $('esc').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
-  qtd=b.id==='todas'?99:qtd+(b.id==='mais'?1:-1);lista();$('cm').textContent='';
+  const muda=()=>{qtd=b.id==='todas'?99:qtd+(b.id==='mais'?1:-1);lista();$('cm').textContent=''};
+  if(alvo&&!qtd&&!lido)avisar(()=>{lido=true;muda()});else muda();
 });
 $('cd').addEventListener('change',lista);
 // Pix pede comprovante; em espécie não tem anexo
@@ -373,8 +378,22 @@ $('cpix').addEventListener('click',async()=>{
   try{await navigator.clipboard.writeText(base.pix);$('cpix').textContent='Copiada'}
   catch{getSelection().selectAllChildren($('ch'));$('cm').textContent='Não deu para copiar sozinho. A chave está selecionada: copie por aqui.'}
 });
+// Regras da antecipação, antes de escolher a quantidade. A dispensa vale neste aparelho e cai se o prazo mudar.
+let lido=false, seguir=null;const CA='aviso-antecipar-'+s.limite;
+function avisar(f){
+  let ja=false;try{ja=localStorage.getItem(CA)==='1'}catch{}
+  if(ja)return f();
+  const prox=abertas()[0];
+  $('avx').innerHTML=`<p><b>A antecipação vale só para as últimas parcelas.</b> Você não fica sem pagar nos próximos meses.${prox&&!alvo?` O próximo pagamento é a parcela ${prox}, em ${br(vence(prox))}.`:''}</p><p><b>Se atrasar uma parcela por mais de ${s.limite} dias, você perde este desconto.</b></p>`;
+  $('nao').checked=false;seguir=f;$('avd').returnValue='';$('avd').showModal();
+}
+$('avd').addEventListener('close',()=>{
+  const f=seguir;seguir=null;if($('avd').returnValue!=='ok'||!f)return;
+  if($('nao').checked)try{localStorage.setItem(CA,'1')}catch{}
+  f();
+});
 function abrir(k){
-  alvo=k;qtd=k?0:1;$('qt').textContent=k?'Quer antecipar as últimas parcelas com desconto?':'Quantas das últimas parcelas quer antecipar?';$('env').reset();mudaForma();$('feito').hidden=$('prog').hidden=true;$('ct').textContent=k?'Pagar '+(k==='d'?'desconto perdido':k==='e'?'entrada':'parcela '+k):'Antecipar parcelas';$('cm').textContent='';
+  lido=false;alvo=k;qtd=k?0:1;$('qt').textContent=k?'Quer antecipar as últimas parcelas com desconto?':'Quantas das últimas parcelas quer antecipar?';$('env').reset();mudaForma();$('feito').hidden=$('prog').hidden=true;$('ct').textContent=k?'Pagar '+(k==='d'?'desconto perdido':k==='e'?'entrada':'parcela '+k):'Antecipar parcelas';$('cm').textContent='';
   $('cd').value=$('cd').max=iso(new Date());$('campos').hidden=false;$('enviar').hidden=false;$('fechar').textContent='Cancelar';
   lista();$('dlg').showModal();$('dlg').scrollTop=0;
 }
